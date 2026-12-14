@@ -69,10 +69,11 @@ function buildPiece(def){
  if(pickupTicks>0){measures.push({start:0,len:pickupTicks});s=pickupTicks}
  while(s<length-1e-9){measures.push({start:s,len:barTicks});s+=barTicks}
  // D.C. al Fine: replay from the start up to the end of measure dc.fine (0-based, inclusive).
+ // D.S. al Fine: dc.from is the measure with the sign; dc.part ends at a fraction of the Fine measure (Fine mid-bar).
  if(def.dc){
- const stop=measures[def.dc.fine].start+measures[def.dc.fine].len,shift=s
- notes=notes.concat(notes.filter(e=>e.t<stop).map(e=>({...e,t:e.t+shift,d:Math.min(e.d,stop-e.t)})))
- for(const M of measures.filter(M=>M.start<stop))measures.push({start:M.start+shift,len:M.len})
+ const F=measures[def.dc.fine],stop=F.start+Math.round(F.len*(def.dc.part||1)),start=measures[def.dc.from||0].start,shift=s-start
+ notes=notes.concat(notes.filter(e=>e.t>=start&&e.t<stop).map(e=>({...e,t:e.t+shift,d:Math.min(e.d,stop-e.t)})))
+ for(const M of measures.filter(M=>M.start>=start&&M.start<stop))measures.push({start:M.start+shift,len:Math.min(M.len,stop-M.start)})
  }
  // The same key written twice at the same moment in one hand (melody doubled in the accompaniment) is one key press.
  const once=new Map()

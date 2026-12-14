@@ -470,6 +470,27 @@ LIBRARY.push({id:'mathews1',he:'מתיוז · כיתה 1',title:'Mathews · Stan
  '[V:R] "^3"egfed"^1"c "^3"BdcBA"^1"G | egfedc BdcBAG | egfedc egfedc | "^3"BdcBAG "^5"g4 z2 |'+
  ' "^3"egfed"^1"c "^3"BdcBAG | egfedc BdcBAG | "^3"egfedc "^3"BAB"^1"GAB | "^1"cdefge c4 z2 |]\n'+
  '[V:L] "_1""_2"[CE]4 G,2 "_1""_2"[DF]4 G,2 | [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [CE]4 G,2 | [DF]4 G,2 "_1""_3"[B,F]4 G,2 |'+
- ' [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [CE]4 z2 |]\n'}
+ ' [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [DF]4 G,2 | [CE]4 G,2 [CE]4 z2 |]\n'},
+{id:'m1-71',number:71,title:'Study for Independent Fingers (a)',he:'אטיודה לאצבעות עצמאיות (א)',bpm:40,bpmRange:[30,60],voices:['R','R','L','L'],
+ text:'הצליל הארוך (עם הקשת) מנוגן פעם אחת בלבד, אבל הקליד נשאר לחוץ לאורך כל התרגיל – כאן אצבע 5 מחזיקה (סול ביד ימין, דו ביד שמאל), ושאר האצבעות זזות. בהתחלה מתרגלים כל יד לבד, כדי למצוא תנוחה נכונה ותנועה קלה של האצבעות הפעילות; אחר כך שתי הידיים יחד – אותן אצבעות בשתי הידיים מנגנות יחד. לא ללחוץ חזק על הקלידים: זה מקשיח את פרק היד.',
+ abc:'X:1\nM:6/8\nL:1/16\nQ:3/8=40\nK:C\n%%staves {(R1 R2) (L1 L2)}\nV:R1 clef=treble stem=up\nV:R2 clef=treble stem=down\nV:L1 clef=bass stem=up\nV:L2 clef=bass stem=down\n'+
+ '[V:R1] "^5"g6- g6- | g6- g6 :| g6 z4 z2 |]\n'+
+ '[V:R2] !>!"_3"efefef !>!ededed | !>!cdcdcd !>!efefef :| [ce]6 x6 |]\n'+
+ '[V:L1] !>!"^3"E,D,E,D,E,D, !>!E,F,E,F,E,F, | !>!"^1"G,F,G,F,G,F, !>!E,D,E,D,E,D, :| [E,G,]6 x6 |]\n'+
+ '[V:L2] "_5"C,6- C,6- | C,6- C,6 :| C,6 z4 z2 |]\n'},
+ {id:'m1-71b',number:71,title:'Study for Independent Fingers (b)',he:'אטיודה לאצבעות עצמאיות (ב)',bpm:40,bpmRange:[30,60],voices:['R','R','L','L'],
+ text:'אותו עיקרון, הפעם עם האגודל: האגודל מחזיק (דו ביד ימין, סול ביד שמאל) והאצבעות האחרות זזות. הצליל עם הקשת מנוגן פעם אחת והקליד נשאר לחוץ. לא ללחוץ חזק על הקלידים, כדי שפרק היד יישאר רפוי.',
+ abc:'X:1\nM:6/8\nL:1/16\nQ:3/8=40\nK:C\n%%staves {(R1 R2) (L1 L2)}\nV:R1 clef=treble stem=down\nV:R2 clef=treble stem=up\nV:L1 clef=bass stem=up\nV:L2 clef=bass stem=down\n'+
+ '[V:R1] |: "_1"c6- c6- | c6- c6 :| c6 z4 z2 |]\n'+
+ '[V:R2] |: !>!"^5"gfgfgf !>!"^3"efefef | !>!ededed !>!efefef :| [eg]6 x6 |]\n'+
+ '[V:L1] |: "^1"G,6- G,6- | G,6- G,6 :| G,6 z4 z2 |]\n'+
+ '[V:L2] |: !>!C,D,C,D,C,D, !>!E,D,E,D,E,D, | !>!E,F,E,F,E,F, !>!E,D,E,D,E,D, :| [C,E,]6 x6 |]\n'},
+{id:'m1-72',number:72,title:'A Lovely Floweret',he:'פרח קטן ונחמד',bpm:72,bpmRange:[56,92],dc:{from:1,fine:8,part:0.5},
+ text:'תרגיל טוב לקריאת תווים גבוהים ביד שמאל (מעל החמשה של מפתח פה). התנועה ממשיכה בחצאי פעמות, כל יד בתורה: כשיד ימין מחזיקה רבע מנוקד, יד שמאל מנגנת שמיניות. שימו לב: בקבוצת שלוש השמיניות שחוזרת ביד ימין, הצליל השני מוטעם, ולא הראשון. "Dal Segno" פירושו "מהסימן": כשמגיעים לסוף, חוזרים לסימן (בתיבה 1) ומנגנים משם עד המילה Fine (באמצע תיבה 8). בספר: 84 לרבע.',
+ abc:head('3/4','1/8','1/4=72','G','bass')+
+ '[V:R] !p!"^2"ded | !segno!"^1"B3 "^2"ded | c3 "^2"ded | "^5"a3 "^2"ded | "^5"g3 "^2"ded | "^1"B3 "^2"ded | "^1"c3 "^2"ded | "^5"a3 "^1"def | "^4"!fine!g3 !mf!"^3"fgf |'+
+ ' e3 "^2"efe | d3 "^3"d"^2"^c"^1"d | "^2"e3 "^2"efg | "^5"a3 "^3"fgf | e3 "^2"efe | d3 "^3"e"^2"^c"^1"d | "^2"e3 "^4"gfe | "^1"d3 !p!"^2"ded !D.S.! |]\n'+
+ '[V:L] z z2 | "_5"G,"_3"B,"_1"D z z2 | "_4"A,"_2"C"_1"D z z2 | "_5"F,"_2"C"_1"D z z2 | "_5"G,"_3"B,"_1"D z z2 | G,B,D z z2 | "_4"A,"_2"C"_1"D z z2 | "_5"D,"_2"A,"_1"C z z2 | "_3""_5"[G,B,]3 z z2 |'+
+ ' "_5"A,"_3"^C"_1"A z z2 | "_5"A,"_2"D"_1"F z z2 | "_5"A,"_3"^C"_1"A z z2 | "_5"A,"_2"C"_1"D z z2 | A,^CA z z2 | A,DF z z2 | A,^CA z z2 | "_1""_2"[DF]3 z z2 |]\n'}
  ]})
 }
