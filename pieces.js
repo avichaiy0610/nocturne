@@ -56,7 +56,7 @@ function buildPiece(def){
  })
  // Give each key of a chord its own finger: the numbers go from the highest key down.
  const bySrc={}
- for(const e of notes)if(fingers[e.src])(bySrc[e.h+e.src]=bySrc[e.h+e.src]||[]).push(e)
+ for(const e of notes)if(fingers[e.src]){const k=e.h+e.src+'@'+e.t;(bySrc[k]=bySrc[k]||[]).push(e)}  // one group per chord per pass (a repeat plays it again)
  for(const k in bySrc){const g=bySrc[k].sort((a,b)=>b.n-a.n),f=fingers[g[0].src]
   if(f.length===g.length)g.forEach((e,i)=>e.f=f[i]);else g[0].f=f[0]}
  const meter=tune.getMeterFraction(),barTicks=Math.round(meter.num/meter.den*WHOLE)
