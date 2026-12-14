@@ -45,14 +45,20 @@ function buildPiece(def){
  for(const line of tune.lines)for(const staff of line.staff||[])for(const voice of staff.voices)for(const el of voice)
  if(el.el_type==='note'){
  // Fingering is written as an annotation ("^3" / "_3") or a decoration (!3!).
- let f=(el.chord||[]).map(c=>c.name).concat(el.decoration||[]).find(d=>/^[1-5]$/.test(d))
- if(f)fingers[el.startChar]=+f
+ // A chord may carry one number per key, written top to bottom.
+ const f=(el.chord||[]).flatMap(c=>String(c.name).split('\n')).concat(el.decoration||[]).filter(d=>/^[1-5]$/.test(d)).map(Number)
+ if(f.length)fingers[el.startChar]=f
  }
  let notes=[]
  audio.tracks.forEach((track,i)=>{
  const h=voices[i]||'A'
- for(const e of track)if(e.cmd==='note')notes.push({n:e.pitch,t:Math.round(e.start*WHOLE),d:Math.max(1,Math.round(e.duration*WHOLE)),h,src:e.startChar,f:fingers[e.startChar]})
+ for(const e of track)if(e.cmd==='note')notes.push({n:e.pitch,t:Math.round(e.start*WHOLE),d:Math.max(1,Math.round(e.duration*WHOLE)),h,src:e.startChar})
  })
+ // Give each key of a chord its own finger: the numbers go from the highest key down.
+ const bySrc={}
+ for(const e of notes)if(fingers[e.src])(bySrc[e.h+e.src]=bySrc[e.h+e.src]||[]).push(e)
+ for(const k in bySrc){const g=bySrc[k].sort((a,b)=>b.n-a.n),f=fingers[g[0].src]
+  if(f.length===g.length)g.forEach((e,i)=>e.f=f[i]);else g[0].f=f[0]}
  const meter=tune.getMeterFraction(),barTicks=Math.round(meter.num/meter.den*WHOLE)
  const pickupTicks=Math.round(tune.getPickupLength()*WHOLE)
  const tempo=tune.metaText.tempo

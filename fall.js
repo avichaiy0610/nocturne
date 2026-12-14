@@ -44,7 +44,13 @@ function fallView(canvas,keybed,get){
    g.shadowBlur=0
    g.fillStyle='#ffffff40';g.fillRect(x+2,y0+2,Math.max(1,w-4),Math.min(3,h/3))
    if(on&&!dim){lit.add(e.n);g.fillStyle='#fff';g.globalAlpha=.25;round(x,y0,w,h,Math.min(6,w/3));g.fill()}
-   if(s.names&&h>16&&w>13&&!dim){g.globalAlpha=.9;g.fillStyle='#0d0b1a';g.font='bold '+Math.min(12,w*.55)+'px Arial';g.textAlign='center';g.fillText(s.name(e.n),x+w/2,y1-5)}
+   // The finger number from the sheet, in a white dot at the bottom of the bar, so it reaches the key with the note.
+   let low=y1
+   if(e.f&&e.h!=='A'&&!dim&&h>12&&w>9){const r=Math.min(8,w*.42,h/2-1),cx=x+w/2,cy=y1-r-3
+    g.globalAlpha=.95;g.fillStyle='#fff';g.beginPath();g.arc(cx,cy,r,0,7);g.fill()
+    g.fillStyle='#14102a';g.font='bold '+Math.round(r*1.45)+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(e.f,cx,cy+.5);g.textBaseline='alphabetic'
+    low=cy-r-2}
+   if(s.names&&low-y0>16&&w>13&&!dim){g.globalAlpha=.9;g.fillStyle='#0d0b1a';g.font='bold '+Math.min(12,w*.55)+'px Arial';g.textAlign='center';g.fillText(s.name(e.n),x+w/2,low-5)}
    g.globalAlpha=1
   }
   // A glowing line where the notes meet the keys.

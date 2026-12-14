@@ -338,7 +338,7 @@ class StrikeTracker{
  if(newEnergy<.19*level&&level<f[k-2].energy*.78)return []
  if(newEnergy<.066*level||newEnergy>20*mx*mx)return []
  let pitches=[]
- for(let n=28;n<78;n++){
+ for(let n=28;n<=79;n++){
  let h=partials(n)
  pitches[n]=h
  }
@@ -350,7 +350,8 @@ class StrikeTracker{
  }
  bass.sort((a,b)=>b.score-a.score)
  let low=bass[0]
- for(let n=51;n<=76;n++){
+ // Up to G5, the top of the microphone range (F5 and G5 were heard an octave low before).
+ for(let n=51;n<=79;n++){
  let h=pitches[n],score=h[0]+.74*h[1]+.59*h[2]+.43*h[3]+.39*h[4]
  if(n===57)score+=h[1]*.45
  if(h[0]<.09&&!(h[1]>.28&&(h[2]>.045||h[3]>.055)))continue
@@ -366,7 +367,15 @@ class StrikeTracker{
  let top=right[0]
  let time=hit.at-2,onsets=[]
  function add(n,rel){onsets.push({n,at:time,rel:Math.min(.99,rel),amp:mx*rel})}
- if(top&&top.score>.57&&top.h.slice(1,5).some(x=>x>.04))add(top.n,Math.min(.96,.47+top.score*.34))
+ if(top&&top.score>.57&&top.h.slice(1,5).some(x=>x>.04)){
+ add(top.n,Math.min(.96,.47+top.score*.34))
+ // Two treble keys struck together (for example both hands above C4): report a second pitch when its own
+ // fundamental rises with the attack and it is not a partial of the first (octave, twelfth, double octave...).
+ // Partials that coincide with a partial of the first note are not evidence for the second.
+ let own=c=>[1,2,3].reduce((t,j)=>{const r=(j+1)*2**((c.n-top.n)/12);return Math.abs(r-Math.round(r))<.03?t:t+c.h[j]},0)
+ let second=right.filter(c=>c!==top&&![12,19,24,28,31].includes(Math.abs(c.n-top.n))&&Math.abs(c.n-top.n)>2&&c.h[0]>.08&&(own(c)>.05||c.h[0]>.2)&&c.score>.25).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
+ if(second)add(second.n,Math.min(.9,.42+second.score*.3))
+ }
  // A clear isolated match to a personal calibration can resolve octave ambiguity.
  if(this.learned.length){
  let attack=norm(features(delta,this.hz))
