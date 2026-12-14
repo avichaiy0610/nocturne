@@ -335,7 +335,7 @@ class StrikeTracker{
  let partials=n=>Array.from({length:10},(_,j)=>tone(PITCH(n)*this.tune/440*(j+1)*(1+.00009*(j+1)**2)))
  let newEnergy=0,level=0
  for(let i=9;i<NB;i++){newEnergy+=delta[i]**2;level+=after[2].bins[i]**2}
- if(newEnergy<.19*level&&level<f[k-2].energy*.78)return []
+ if(newEnergy<.175*level&&level<f[k-2].energy*.78)return []
  if(newEnergy<.066*level||newEnergy>20*mx*mx)return []
  let pitches=[]
  for(let n=28;n<=79;n++){
@@ -367,13 +367,15 @@ class StrikeTracker{
  let top=right[0]
  let time=hit.at-2,onsets=[]
  function add(n,rel){onsets.push({n,at:time,rel:Math.min(.99,rel),amp:mx*rel})}
- if(top&&top.score>.57&&top.h.slice(1,5).some(x=>x>.04)){
+ // The top keys (E5 and up) have a weak second partial through a phone: a clear fundamental is enough there.
+ if(top&&top.score>.57&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02)){
  add(top.n,Math.min(.96,.47+top.score*.34))
  // Two treble keys struck together (for example both hands above C4): report a second pitch when its own
  // fundamental rises with the attack and it is not a partial of the first (octave, twelfth, double octave...).
  // Partials that coincide with a partial of the first note are not evidence for the second.
  let own=c=>[1,2,3].reduce((t,j)=>{const r=(j+1)*2**((c.n-top.n)/12);return Math.abs(r-Math.round(r))<.03?t:t+c.h[j]},0)
- let second=right.filter(c=>c!==top&&![12,19,24,28,31].includes(Math.abs(c.n-top.n))&&Math.abs(c.n-top.n)>2&&c.h[0]>.08&&(own(c)>.05||c.h[0]>.2)&&c.score>.25).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
+ // A key an octave, twelfth or two octaves below the first still counts when its own fundamental rose (the C4 under a C5).
+ let second=right.filter(c=>c!==top&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08&&(own(c)>.05||c.h[0]>.2)&&c.score>.25).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
  if(second)add(second.n,Math.min(.9,.42+second.score*.3))
  }
  // A clear isolated match to a personal calibration can resolve octave ambiguity.
@@ -425,6 +427,12 @@ class BassTracker{
  const add=(n,rel)=>result.push({n,rel,amp:Math.sqrt(attack.rise),at:attack.at-15,bass:true})
  let low=rows.filter(x=>x.low).length>=3
  let upper=rows.filter(x=>x.upper).length>=3
+ // A loud key's hammer knock is a short burst below 160 Hz. When the low band is only a small part of the
+ // new sound, a real bass string must also show its own upper partials (4th to 8th), which a knock lacks.
+ let later=frames[k+2].bins,full=0,lowRise=0
+ for(let i=Math.floor(36/this.hz);i<NB;i++){const d=Math.max(0,later[i]-1.18*base[i])**2;full+=d;if(i<157/this.hz)lowRise+=d}
+ let upperPartials=Math.min(...rows.map(r=>r.h.slice(3,8).filter(x=>x>.07).length))
+ if(lowRise<full*.15&&upperPartials<=2)return []
  if(low)add(n,.6+rows.length*.067)
  if(upper)add(n+12,.59+rows.length*.06)
  if(result.length){this.last=attack.at;this.peak=attack.rise}
@@ -470,7 +478,7 @@ class BassTracker{
   (eight>.14&&six>.18&&ten>.05)||
   (six>.24&&ten>.08&&two>.35&&four>.19)||
   (two>.5&&one>.72&&six>.195&&ten>.02))
- ranked.push({n,low,upper,score})
+ ranked.push({n,low,upper,score,h})
  }
  ranked.sort((a,b)=>b.score-a.score)
  let best=ranked[0]
