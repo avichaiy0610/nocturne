@@ -3,8 +3,8 @@
 // aligned to it by order only (LCS), never by time, and a wrong note costs one miss and one extra, nothing more.
 // Needs listener.js (Ear, KNOBS, PITCH, NB, SIZE, WIN, norm, features).
 
-const CAL_KNOBS=['sense','rise','top','second','bass','thud','bassRise']
-const CAL_VALUES={thud:[0,.6,1.6,2.4]},CAL_DEFAULT_VALUES=[.75,.88,1.14,1.3]
+const CAL_KNOBS=['sense','rise','top','second','bass','thud','bassRise','soft']
+const CAL_VALUES={thud:[0,.6,1.6,2.4],soft:[.5,.7,.85,1.2],second:[.75,.88],top:[.75,.88,1.14]},CAL_DEFAULT_VALUES=[.75,.88,1.14,1.3]
 
 // Merge onsets closer than 90 ms into one heard chord.
 function heardGroups(onsets){
@@ -59,6 +59,16 @@ function runTake(take,set){
 function evaluate(take,groups,set){
  let heard=heardGroups(runTake(take,set)),align=alignTake(groups,heard)
  return {heard,align,score:scoreOf(align)}
+}
+// The iPad is not always in the same place. The same take is also heard as if the microphone were brighter and
+// quieter, or duller and louder (spectral tilt of about ±3 dB per octave around 600 Hz), so a setting is kept only
+// when it helps across all of them and not only in the room and position of this one take.
+const CAL_VARIANTS=[{tilt:.5,gain:.7},{tilt:-.5,gain:1.4}]
+function variantTake(take,v){
+ let hz=calHz(take.sr),g=new Float32Array(NB)
+ for(let i=0;i<NB;i++)g[i]=v.gain*Math.min(3,Math.max(.33,(Math.max(1,i)*hz/600)**v.tilt))
+ const map=f=>{let raw=new Float32Array(NB);for(let i=0;i<NB;i++)raw[i]=f.raw[i]*g[i];return {ms:f.ms,rms:f.rms*v.gain,raw}}
+ return {sr:take.sr,peak:take.peak*v.gain,frames:take.frames.map(map),room:take.room.map(map)}
 }
 
 const calHz=sr=>sr/Math.max(1,Math.round(sr/11500))/SIZE
@@ -132,18 +142,25 @@ const summary=e=>({matched:e.align.matched,total:e.align.total,extra:e.align.ext
 // input: {pcm,sr,groups,roomMs,base:{tune,knobs,profiles},budgetMs}. progress(fraction 0..1).
 function optimize(input,progress=()=>{}){
  const t0=Date.now(),budget=input.budgetMs||90000,groups=input.groups
- const take=makeTake(input.pcm,input.sr,input.roomMs||0)
+ const take=makeTake(input.pcm,input.sr,input.roomMs||0),others=(input.variants??CAL_VARIANTS).map(v=>variantTake(take,v))
  let best={tune:input.base?.tune||419,knobs:{...KNOBS,...input.base?.knobs},profiles:input.base?.profiles||{}}
  let runs=0,planned=8+CAL_KNOBS.length*4*2
  const tick=()=>{runs++;progress(Math.min(.99,runs/planned))}
- let bestEv=evaluate(take,groups,best);tick()
+ // ev: this take as recorded (reported to the player); robust: its score plus the variants' (used to choose).
+ // The variants are only heard when the take itself does not get worse (most tries stop there).
+ const judge=(set,need)=>{let ev=evaluate(take,groups,set);tick();ev.robust=need&&!need(ev)?-Infinity:ev.score+others.reduce((t,o)=>t+evaluate(o,groups,set).score,0);return ev}
+ let bestEv=judge(best)
  const before=summary(bestEv),beforeScore=bestEv.score
- const tryset=set=>{let ev=evaluate(take,groups,set);tick();if(ev.score>bestEv.score){best=set;bestEv=ev;return true}return false}
+ // A change has to win clearly (at least one note over all versions), must not make this take itself worse, and
+ // may not lose a note that was heard: trading heard notes for fewer extras fits one take and hurts the next piece.
+ // (For the same reason the knob for a second key struck with the first only loosens.)
+ const holds=ev=>ev.score>=bestEv.score&&ev.align.matched>=bestEv.align.matched
+ const tryset=set=>{let ev=judge(set,holds);if(holds(ev)&&ev.robust>=bestEv.robust+1){best=set;bestEv=ev;return true}return false}
  // 1. Tuning: the semitone-fold candidates, then a fine estimate from isolated notes.
  for(let t of tuneCandidates(foldTune(take),best.tune))if(Math.abs(1200*Math.log2(t/best.tune))>4)tryset({...best,tune:t})
  let cents=estimateTune(take,isolatedNotes(groups,bestEv),best.tune)
  // A measurement, not a fit: keep it unless it makes the take worse.
- if(cents!=null&&Math.abs(cents)>4){let set={...best,tune:best.tune*2**(cents/1200)},ev=evaluate(take,groups,set);tick();if(ev.score>=bestEv.score){best=set;bestEv=ev}}
+ if(cents!=null&&Math.abs(cents)>4){let set={...best,tune:best.tune*2**(cents/1200)},ev=judge(set,e=>e.score>=bestEv.score);if(ev.score>=bestEv.score&&ev.robust>=bestEv.robust){best=set;bestEv=ev}}
  // 2. Fingerprints of the keys in this take.
  let learned=learnProfiles(take,isolatedNotes(groups,bestEv))
  if(Object.keys(learned).length)tryset({...best,profiles:{...best.profiles,...learned}})

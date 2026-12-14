@@ -64,7 +64,7 @@ function openCalibrations(){
  stopForMenu()
  let list=calList(),cur=cfg.calibration
  let row=(id,name,info)=>`<div class="field"><label style="display:flex;gap:9px;align-items:center;flex:1"><input type="radio" name="calsel" value="${id}" ${(cur||'')===id?'checked':''}><span>${name}${info?`<br><small>${info}</small>`:''}</span></label>${id?`<span class="row"><button class="border" data-ren="${id}">שינוי שם</button><button class="border" data-del="${id}">מחיקה</button></span>`:''}</div>`
- modal('כיול אוטומטי',`<p>האתר מכוון את הזיהוי לפסנתר, למכשיר ולחדר שלך מתוך קטע שאתה מכיר. אפשר לשמור כמה כיולים ולבחור ביניהם.</p>
+ modal('כיול אוטומטי',`<p>האתר מכוון את הזיהוי לפסנתר, למכשיר ולחדר שלך מתוך קטע שאתה מכיר. אפשר לשמור כמה כיולים ולבחור ביניהם.</p><p>הכיול בודק את עצמו גם כאילו האייפד מונח קרוב או רחוק יותר, כך שהזזה קטנה לא מקלקלת אותו. אם הזיהוי נשמע פתאום גרוע אחרי שהעברת את האייפד למקום אחר, כדאי לכייל שוב שם.</p>
  ${row('','ללא כיול','הזיהוי הרגיל')}
  ${list.map(c=>row(c.id,esc(c.name),'אחרי הכיול: '+c.result.after.matched+' מתוך '+c.result.after.total+(c.result.after.extra?' · '+c.result.after.extra+' עודפים':'')+' · <bdi>A4 = '+c.tune+' Hz</bdi>')).join('')}
  <button class="primary wide" id="calNew">כיול חדש</button>

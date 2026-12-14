@@ -2,7 +2,7 @@
 const PITCH=n=>440*2**((n-69)/12)
 const SIZE=4096,WIN=2048,NB=900
 // Detector knobs: multipliers on the tuned constants. All 1 = the default detector. Set by auto-calibration.
-const KNOBS={sense:1,rise:1,top:1,second:1,bass:1,thud:1,bassRise:1}
+const KNOBS={sense:1,rise:1,top:1,second:1,bass:1,thud:1,bassRise:1,soft:1}
 function norm(a){let s=0;for(let v of a)s+=v*v;s=Math.sqrt(s)||1;for(let i=0;i<a.length;i++)a[i]/=s;return a}
 const windowFn=Float32Array.from({length:WIN},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/WIN))
 function spectrum(data){
@@ -343,7 +343,8 @@ class StrikeTracker{
  }
  if(mx<.014)return []
  if(mx<.105*Math.sqrt(hit.energy)&&hit.energy<f[k-2].energy)return []
- this.loud=Math.max((this.loud||0)*Math.exp(-(at-(this.loudAt||at))/1950),mx);this.loudAt=at;if(mx<this.loud*.104)return []
+ // soft: how quiet a new key may be next to keys still ringing (a soft G5 over a held C4).
+ this.loud=Math.max((this.loud||0)*Math.exp(-(at-(this.loudAt||at))/1950),mx);this.loudAt=at;if(mx<this.loud*.104*this.k.soft)return []
  let tone=(freq)=>{
  let center=freq/this.hz,span=Math.max(1.8,.013*center),val=0
  for(let i=Math.max(1,Math.floor(center-span));i<Math.min(NB-1,center+span+1);i++){
@@ -358,8 +359,8 @@ class StrikeTracker{
  let partials=n=>Array.from({length:10},(_,j)=>tone(PITCH(n)*this.tune/440*(j+1)*(1+.00009*(j+1)**2)))
  let newEnergy=0,level=0
  for(let i=9;i<NB;i++){newEnergy+=delta[i]**2;level+=after[2].bins[i]**2}
- if(newEnergy<.175*level&&level<f[k-2].energy*.78)return []
- if(newEnergy<.066*level||newEnergy>20*mx*mx)return []
+ if(newEnergy<.175*this.k.soft*level&&level<f[k-2].energy*.78)return []
+ if(newEnergy<.066*this.k.soft*level||newEnergy>20*mx*mx)return []
  let pitches=[]
  for(let n=28;n<=79;n++){
  let h=partials(n)
@@ -387,26 +388,34 @@ class StrikeTracker{
  if(Math.abs(ratio-Math.round(ratio))<.03&&ratio>=4)candidate.score*=.7
  }
  right.sort((a,b)=>b.score-a.score)
- let top=right[0]
+ let top=right[0],alias=null
+ // A key an octave below the true one wins when its second partial is the new key's fundamental (G5 struck while
+ // C4 rings was heard as G4). A real lower key shows its own fundamental or third partial in the attack.
+ if(top&&top.n>=60){let up=right.find(c=>c.n===top.n+12);if(up&&top.h[0]<.45*top.h[1]&&top.h[2]<.08&&up.h[0]>.75*top.h[1]){alias=top;top=up}}
+ // The top keys (E5 and up) through a phone often show only a fundamental: enough when no other key rose near it.
+ let alone=top&&top.n>=76&&top.h[0]>.55&&right.every(c=>c===top||c===alias||c.h[0]<.5*top.h[0])
  let time=hit.at-2,onsets=[]
  function add(n,rel){onsets.push({n,at:time,rel:Math.min(.99,rel),amp:mx*rel})}
  // The top keys (E5 and up) have a weak second partial through a phone: a clear fundamental is enough there.
- if(top&&top.score>.57*this.k.top&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02)){
+ if(top&&top.score>.57*this.k.top&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02||alone)){
  add(top.n,Math.min(.96,.47+top.score*.34))
  // Two treble keys struck together (for example both hands above C4): report a second pitch when its own
  // fundamental rises with the attack and it is not a partial of the first (octave, twelfth, double octave...).
  // Partials that coincide with a partial of the first note are not evidence for the second.
  let own=c=>[1,2,3].reduce((t,j)=>{const r=(j+1)*2**((c.n-top.n)/12);return Math.abs(r-Math.round(r))<.03?t:t+c.h[j]},0)
  // A key an octave, twelfth or two octaves below the first still counts when its own fundamental rose (the C4 under a C5).
- let second=right.filter(c=>c!==top&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>.05||c.h[0]>.2)&&c.score>.25*this.k.second).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
+ let second=right.filter(c=>c!==top&&c!==alias&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>.05||c.h[0]>.2)&&c.score>.25*this.k.second).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
  if(second)add(second.n,Math.min(.9,.42+second.score*.3))
  }
- // A clear isolated match to a personal calibration can resolve octave ambiguity.
+ // A clear isolated match to a personal calibration can resolve octave ambiguity: it replaces a key an octave
+ // away, or stands alone when nothing was found. It never removes the other keys of a chord.
  if(this.learned.length){
  let attack=norm(features(delta,this.hz))
  let best=this.learned.map(([n,v])=>({n,sim:dot(v,attack)})).sort((a,b)=>b.sim-a.sim)
  if(best[0].sim>.88&&best[0].sim-(best[1]?.sim||0)>.10){
- onsets=[];add(best[0].n,best[0].sim)
+ let n=best[0].n,same=onsets.find(o=>Math.abs(o.n-n)===12)
+ if(!onsets.length)add(n,best[0].sim)
+ else if(same&&!onsets.some(o=>o.n===n)){same.n=n;same.rel=Math.min(.99,best[0].sim)}
  }
  }
  if(onsets.length)this.last=hit.at
