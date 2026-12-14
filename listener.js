@@ -1,6 +1,8 @@
 // Piano onset tracker. PCM stays in the audio graph and a short rolling window.
 const PITCH=n=>440*2**((n-69)/12)
 const SIZE=4096,WIN=2048,NB=900
+// Detector knobs: multipliers on the tuned constants. All 1 = the default detector. Set by auto-calibration.
+const KNOBS={sense:1,rise:1,top:1,second:1,bass:1,thud:1,bassRise:1}
 function norm(a){let s=0;for(let v of a)s+=v*v;s=Math.sqrt(s)||1;for(let i=0;i<a.length;i++)a[i]/=s;return a}
 const windowFn=Float32Array.from({length:WIN},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/WIN))
 function spectrum(data){
@@ -84,8 +86,9 @@ function upperResidual(low,high,right){
  return scale>.08?residue.map(v=>v/scale):null
 }
 class Ear{
- constructor(sr,profiles={},tune=440){
- this.tune=tune;this.step=Math.max(1,Math.round(sr/11500));this.rate=sr/this.step;this.hz=this.rate/SIZE;this.profiles={...(typeof bank!=='undefined'&&tune===440?bank[this.rate]:{}),...profiles};this.dict=dictionary(this.hz,this.profiles,tune)
+ constructor(sr,profiles={},tune=440,opts={}){
+ this.knobs={...KNOBS,...opts.knobs};this.strike=opts.strike??tune!==440
+ this.tune=tune;this.step=Math.max(1,Math.round(sr/11500));this.rate=sr/this.step;this.hz=this.rate/SIZE;this.profiles={...(typeof bank!=='undefined'&&!this.strike&&tune===440?bank[this.rate]:{}),...profiles};this.dict=dictionary(this.hz,this.profiles,tune)
  this.pairs={};this.octaveTest={}
  for(let n of [30,32,33,35,37])if(this.profiles[n]&&this.profiles[n+12]){
  let lo=norm(Float32Array.from(this.profiles[n])),hi=norm(Float32Array.from(this.profiles[n+12]))
@@ -113,7 +116,7 @@ class Ear{
  this.sensitivity=k
  this.noise=Math.max(.000012,Math.min(.001,(this.baseline??.00015)*1.55))*k
  }
- reset(){this.bass=this.tune!==440?new BassTracker(this.hz,this.tune):null;this.strikes=this.tune!==440?new StrikeTracker(this.hz,this.tune,this.profiles):null;this.trail=[];this.stable={};this.buf.fill(0);this.len=0;this.sum=0;this.k=0;this.prev=new Float32Array(90);this.last=new Float64Array(90).fill(-1e4);this.cand={};this.seq=[];this.pairQueue=[];this.opened=Infinity}
+ reset(){this.bass=this.strike?new BassTracker(this.hz,this.tune,this.knobs):null;this.strikes=this.strike?new StrikeTracker(this.hz,this.tune,this.profiles,this.knobs):null;this.trail=[];this.stable={};this.buf.fill(0);this.len=0;this.sum=0;this.k=0;this.prev=new Float32Array(90);this.last=new Float64Array(90).fill(-1e4);this.cand={};this.seq=[];this.pairQueue=[];this.opened=Infinity}
  push(data,end,cb){
  let sr=this.rate*this.step
  for(let i=0;i<data.length;i++){
@@ -124,10 +127,25 @@ class Ear{
  let res=this.analyze(ms);this.buf.copyWithin(0,256);this.len-=256;cb(res)
  }
  }}
- analyze(ms){
- let rms=0;for(let i=WIN-512;i<WIN;i++)rms+=this.buf[i]**2
- rms=Math.sqrt(rms/512)
- let raw=spectrum(this.buf),filtered=raw
+ // Spectra of a whole take, computed once, for replaying it many times with different settings.
+ static frames(pcm,sr){
+ let step=Math.max(1,Math.round(sr/11500)),buf=new Float32Array(WIN),len=0,sum=0,k=0,out=[],end=pcm.length*1000/sr
+ for(let i=0;i<pcm.length;i++){
+ sum+=pcm[i];if(++k<step)continue
+ buf[len++]=sum/k;sum=0;k=0
+ if(len===WIN){
+ let rms=0;for(let j=WIN-512;j<WIN;j++)rms+=buf[j]**2
+ out.push({ms:end-(pcm.length-i-1)*1000/sr,rms:Math.sqrt(rms/512),raw:spectrum(buf)})
+ buf.copyWithin(0,256);len-=256
+ }}
+ return out
+ }
+ // fast: only the onsets of the tuned path (StrikeTracker and BassTracker), which is all calibration scores.
+ replay(frames,cb,fast){for(let f of frames)cb(this.analyze(f.ms,f,fast))}
+ analyze(ms,pre,fast){
+ let rms=0
+ if(pre)rms=pre.rms;else{for(let i=WIN-512;i<WIN;i++)rms+=this.buf[i]**2;rms=Math.sqrt(rms/512)}
+ let raw=pre?pre.raw:spectrum(this.buf),filtered=raw
  let open=rms>this.noise
  if(this.room){
  // Preserve quiet attacks over narrow-band hum. Ignore isolated noisy bins.
@@ -144,6 +162,10 @@ class Ear{
  open=peaks>=3&&largest>.0035*factor
  }
  if(!open)this.opened=Infinity;else if(this.opened===Infinity)this.opened=ms
+ if(fast&&this.strikes){
+ let at=ms-WIN*500/this.rate,bass=this.bass.step(filtered,at,open),right=this.strikes.step(filtered,at,open).filter(a=>a.n>=51)
+ return {ms,rms,at,raw,open,onsets:[...right,...bass]}
+ }
  let v=features(filtered,this.hz)
   let {p,confidence,power}=fit(v,this.dict,this.profiles)
  let found=[],onsets=[],at=ms-WIN*500/this.rate
@@ -293,7 +315,8 @@ class DuetFollower{
 // A piano envelope tracker. Use the change in the harmonic spectrum at
 // each attack, so a sustained bass has less influence on treble estimates.
 class StrikeTracker{
- constructor(hz,tune,profiles){
+ constructor(hz,tune,profiles,knobs){
+ this.k=knobs||KNOBS
  this.learned=Object.entries(profiles).filter(([n,v])=>v.length===NB).map(([n,v])=>[+n,norm(Float32Array.from(v))])
  this.hz=hz;this.tune=tune;this.frames=[];this.last=-1e4
  }
@@ -309,7 +332,7 @@ class StrikeTracker{
  if(f.length>18)f.shift()
  if(f.length<6)return []
  let k=f.length-5,hit=f[k]
- if(!hit.open||hit.at-this.last<173||hit.rise<hit.total*.16||hit.rise<.45)return []
+ if(!hit.open||hit.at-this.last<173||hit.rise<hit.total*.16*this.k.rise||hit.rise<.45*this.k.rise)return []
  if(f.slice(Math.max(0,k-4)).some(v=>v.rise>hit.rise))return []
  let before=f[Math.max(0,k-5)].bins,after=f.slice(-3)
  let delta=new Float32Array(NB),mx=0
@@ -368,14 +391,14 @@ class StrikeTracker{
  let time=hit.at-2,onsets=[]
  function add(n,rel){onsets.push({n,at:time,rel:Math.min(.99,rel),amp:mx*rel})}
  // The top keys (E5 and up) have a weak second partial through a phone: a clear fundamental is enough there.
- if(top&&top.score>.57&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02)){
+ if(top&&top.score>.57*this.k.top&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02)){
  add(top.n,Math.min(.96,.47+top.score*.34))
  // Two treble keys struck together (for example both hands above C4): report a second pitch when its own
  // fundamental rises with the attack and it is not a partial of the first (octave, twelfth, double octave...).
  // Partials that coincide with a partial of the first note are not evidence for the second.
  let own=c=>[1,2,3].reduce((t,j)=>{const r=(j+1)*2**((c.n-top.n)/12);return Math.abs(r-Math.round(r))<.03?t:t+c.h[j]},0)
  // A key an octave, twelfth or two octaves below the first still counts when its own fundamental rose (the C4 under a C5).
- let second=right.filter(c=>c!==top&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08&&(own(c)>.05||c.h[0]>.2)&&c.score>.25).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
+ let second=right.filter(c=>c!==top&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>.05||c.h[0]>.2)&&c.score>.25*this.k.second).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
  if(second)add(second.n,Math.min(.9,.42+second.score*.3))
  }
  // A clear isolated match to a personal calibration can resolve octave ambiguity.
@@ -394,7 +417,8 @@ class StrikeTracker{
 // Measure bass attacks independently from treble. Require agreement over
 // several frames. Nothing here reads the expected score or snaps to a target.
 class BassTracker{
- constructor(hz,tune){
+ constructor(hz,tune,knobs){
+ this.k=knobs||KNOBS
  this.hz=hz;this.frames=[];this.last=-1e4
  this.f=Array.from({length:40},(_,n)=>PITCH(n)*tune/440)
  }
@@ -410,7 +434,7 @@ class BassTracker{
  if(frames.length>21)frames.shift()
  if(frames.length<8)return []
  let k=frames.length-7,attack=frames[k]
- if(!attack.open||attack.at-this.last<355||attack.rise<.0002||attack.rise<attack.energy*.32)return []
+ if(!attack.open||attack.at-this.last<355||attack.rise<.0002||attack.rise<attack.energy*.32*this.k.bassRise)return []
  if(frames.slice(Math.max(0,k-4)).some(r=>r.rise>attack.rise))return []
  if(attack.rise<frames[Math.max(0,k-6)].energy*.46)return []
  if(attack.rise<(this.peak||0)*.014*Math.exp(-(at-this.last)/1800))return []
@@ -432,7 +456,7 @@ class BassTracker{
  let later=frames[k+2].bins,full=0,lowRise=0
  for(let i=Math.floor(36/this.hz);i<NB;i++){const d=Math.max(0,later[i]-1.18*base[i])**2;full+=d;if(i<157/this.hz)lowRise+=d}
  let upperPartials=Math.min(...rows.map(r=>r.h.slice(3,8).filter(x=>x>.07).length))
- if(lowRise<full*.15&&upperPartials<=2)return []
+ if(lowRise<full*.15*this.k.thud&&upperPartials<=2)return []
  if(low)add(n,.6+rows.length*.067)
  if(upper)add(n+12,.59+rows.length*.06)
  if(result.length){this.last=attack.at;this.peak=attack.rise}
@@ -482,7 +506,7 @@ class BassTracker{
  }
  ranked.sort((a,b)=>b.score-a.score)
  let best=ranked[0]
- if(!best||best.score<1.04||best.score<(ranked[1]?.score||0)*1.09)return
+ if(!best||best.score<1.04*this.k.bass||best.score<(ranked[1]?.score||0)*1.09)return
  return best
  }
 }

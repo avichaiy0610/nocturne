@@ -25,14 +25,15 @@ function read(k,d){try{return JSON.parse(localStorage.getItem('noc3-'+k))??d}cat
 function save(k,v){try{localStorage.setItem('noc3-'+k,JSON.stringify(v));return true}catch{return false}}
 const cfg={tune:419,bpm:40,metro:true,vol:.65,labels:true,map:false,offset:0,headphones:false,threshold:1,roll:false,fall:false,piece:'moonlight-4',tempos:{},...read('cfg',{})}
 const profileKey=sr=>'profiles'+sr+'-'+cfg.tune
-function makeEar(sr){return new Ear(sr,read(profileKey(sr),{}),cfg.tune)}
+// With an active auto-calibration (autocal.js) its tuning, knobs and key fingerprints drive the detector.
+function makeEar(sr){let c=activeCal(sr);return c?new Ear(sr,c.profiles,c.tune,{knobs:c.knobs,strike:true}):new Ear(sr,read(profileKey(sr),{}),cfg.tune)}
 function setTuning(hz){
  if(![419,440].includes(hz))return
  cfg.tune=hz;save('cfg',cfg)
  if(ear){
  let old=ear
  calProfiles=read(profileKey(ctx.sampleRate),{})
- ear=makeEar(ctx.sampleRate);ear.room=old.room;ear.baseline=old.baseline;ear.setSensitivity(cfg.threshold)
+ ear=makeEar(ctx.sampleRate);ear.room=old.room;ear.baseline=old.baseline;ear.setSensitivity(senseK())
  }
  ui()
 }
@@ -166,7 +167,7 @@ function view(){
  }
 }
 function ui(){
- txt('pitchBadge',cfg.tune===419?'הפסנתר שלי · 419 Hz':'כיוון רגיל · 440 Hz')
+ txt('pitchBadge',activeCal()?'כיול · '+activeCal().name:cfg.tune===419?'הפסנתר שלי · 419 Hz':'כיוון רגיל · 440 Hz')
  $('listenBar').hidden=!stream||!isMic()||phase==='demo'||phase==='loading'
  $('pass').hidden=phase!=='learn';txt('micWatch',working()?'מקשיב…':'מיקרופון מחובר · לחץ על התחלת תרגול')
  html('start',working()?ico('stop')+'עצירה':ico(isMic()&&!stream?'mic':'play')+(isMic()&&!stream?'חיבור מיקרופון':mode==='test'?'התחלת מבחן':'התחלת תרגול'))
@@ -184,6 +185,7 @@ function ui(){
  txt('tip',stream?'המיקרופון פעיל · הניתוח מתבצע במכשיר שלך'+(cfg.headphones?' · שמע באוזניות':' · המטרונום חזותי'):source==='keys'?'אפשר לנגן במגע או להציג מקשי מחשב':inputMidi?'פסנתר MIDI מחובר':'הנח את המכשיר ליד הפסנתר ובחר בחיבור מיקרופון')
 }
 function reset(){
+ liveCommit()
  lastLeftAt=liveNoteTime=-10000;lastLeft=[];liveNotes=[]
  follower=new DuetFollower();session++;pendingAdvance++;fileMode=false;cancelAnimationFrame(frame);phase='idle';quiet();pos=piece.measureStart(first);sheetFrom=-1;lastHint=0
  list=piece.events(first,last,hand,mode);extra=[];heard=[];unclear=[];finished=null
@@ -253,7 +255,7 @@ function openInput(reason=''){
  <div id="micInfo" class="small">${reason}</div>
  ${stream?`<div class="meter"><i id="meter"></i></div><div id="noteLive" class="big" dir="ltr">—</div><p id="check" class="small">נגן צליל אחד ובדוק את הזיהוי. אפשר גם לנגן את אקורד הפתיחה.</p>
  <button id="goMic" class="wide primary">התחלת תרגול</button>
- <button id="room" class="wide border">בדיקת רעש מחדש</button><button id="cal" class="wide border">כיול לצלילי הפסנתר שלי</button>
+ <button id="room" class="wide border">בדיקת רעש מחדש</button><button id="cal" class="wide border">כיול לצלילי הפסנתר שלי</button><button id="autoCal2" class="wide border">כיול אוטומטי</button>
  <button id="unplug" class="wide">כיבוי המיקרופון</button>`:`<button id="plugMic" class="wide primary">${ico('mic')} הפעלת המיקרופון</button>`}
  <p class="small">צליל בודד הוא נקודת התחלה טובה. באוקטבות ובנגינה משותפת הזיהוי משוער. הפעלת צליל מטרונום אפשרית עם אוזניות בהגדרות.</p>
  <button class="wide border" id="analyzeFile">ניתוח הקלטה מהמכשיר</button>
@@ -270,6 +272,7 @@ function openInput(reason=''){
  bind('goMic',()=>{closeModal();begin(false)})
  bind('unplug',()=>{disconnect();source='mic';closeModal();reset()})
  bind('cal',calibrate)
+ bind('autoCal2',openCalibrations)
  }else bind('plugMic',connectMic)
  bind('analyzeFile',()=>$('file').click())
  $('file').onchange=e=>{if(e.target.files[0])fileTest(e.target.files[0])}
@@ -297,16 +300,16 @@ async function connectMic(){
  stream=got;source='mic';await ctx.resume();if(ident!==acInputId)return
  let sr=ctx.sampleRate
  calProfiles=read(profileKey(sr),{})
- ear=new Ear(sr,calProfiles,cfg.tune);src=ctx.createMediaStreamSource(stream)
+ ear=makeEar(sr);src=ctx.createMediaStreamSource(stream)
  silent=ctx.createGain();silent.gain.value=0;silent.connect(ctx.destination)
  try{
  if(!workletLoaded){await ctx.audioWorklet.addModule('capture.js');workletLoaded=true}
  if(ident!==acInputId)return
  rec=new AudioWorkletNode(ctx,'piano-input')
- rec.port.onmessage=e=>{if(ident===acInputId)ear.push(e.data.data,e.data.end,listen)}
+ rec.port.onmessage=e=>{if(ident===acInputId){keepAudio(e.data.data);ear.push(e.data.data,e.data.end,listen)}}
  }catch{
  rec=ctx.createScriptProcessor(1024,1,1)
- rec.onaudioprocess=e=>{if(ident===acInputId)ear.push(e.inputBuffer.getChannelData(0),clock(),listen)}
+ rec.onaudioprocess=e=>{if(ident===acInputId){keepAudio(e.inputBuffer.getChannelData(0));ear.push(e.inputBuffer.getChannelData(0),clock(),listen)}}
  }
  src.connect(rec).connect(silent)
  got.getAudioTracks()[0].onended=()=>{if(ident===acInputId){disconnect();reset();openInput('החיבור למיקרופון הופסק. אפשר להתחבר מחדש.')}}
@@ -356,7 +359,7 @@ function listen(o){
  }
  if(noiseRead.length){
  let silentRoom=roomData.every(row=>row.rms===0)
- ear.setRoom(roomData,cfg.threshold);noise=ear.noise/cfg.threshold;noiseRead=[];roomData=[]
+ ear.setRoom(roomData,senseK());noise=ear.noise/senseK();noiseRead=[];roomData=[]
  hasAudio=true
  if($('check')){
  $('goMic').disabled=false;$('cal').disabled=false
@@ -365,6 +368,7 @@ function listen(o){
  return
  }
   if(calib){train(o);return}
+ liveFrame(o)
  if(o.open)latestSignal=o.ms
  if(phase==='demo'||phase==='loading'||mode==='tap'&&working())return
  if(o.ms-lastLevelAt>130){
@@ -433,7 +437,8 @@ function calPage(){
 function nextCal(){
  let c=calib
  if(++c.index>=c.notes.length){
- Object.assign(calProfiles,c.buf);let old=ear;ear=new Ear(ctx.sampleRate,calProfiles,cfg.tune);ear.room=old.room;ear.baseline=old.baseline;ear.setSensitivity(cfg.threshold);let ok=save(profileKey(ctx.sampleRate),calProfiles);calib=null
+ Object.assign(calProfiles,c.buf);let ok=save(profileKey(ctx.sampleRate),calProfiles),l=calList(),ac=l.find(x=>x.id===cfg.calibration);if(ac&&ac.sr===ctx.sampleRate){ac.profiles={...ac.profiles,...c.buf};ok=calStore(l)}
+ let old=ear;ear=makeEar(ctx.sampleRate);ear.room=old.room;ear.baseline=old.baseline;ear.setSensitivity(senseK());calib=null
  openInput(ok?'הכיול הסתיים. נגן צליל לבדיקה.':'הכיול פעיל בתרגול הנוכחי.');return}
  c.stage='quiet';c.quiet=0;calPage()
 }
@@ -492,6 +497,7 @@ function press(n,id,t,mic=false,rel=1){
  let e=phase==='learn'?targets().find(e=>e.n===n):match(list,n,at,unit,gu)
  if(e){
  e.hit=true;e.time=t;e.err=phase==='learn'?0:at-e.t*unit;e.rel=rel
+ if(mic)liveHit(e,t+cfg.offset,rel)
  if(held.has(id))held.get(id).event=e
  paint(e,true)
  let key=keys[n];if(mic&&key){key.classList.add('playing');setTimeout(()=>key.classList.remove('playing'),280)}
@@ -598,6 +604,7 @@ function startTimed(demo){
 bind('start',()=>working()?reset():begin(false))
 bind('demo',()=>phase==='demo'?reset():begin(true))
 function finish(){
+ liveCommit()
  let mic=isMic(),timed=mode!=='learn'
  for(let h of held.values())if(h.event&&mode==='test')h.event.len=Math.min(clock(),runEnd)-h.t
  if(mic&&timed){
@@ -685,12 +692,13 @@ bind('settings',()=>{
  <label class="field">רגישות למיקרופון<select id="sense"><option value=".5">גבוהה</option><option value="1">רגילה</option><option value="2.5">נמוכה</option></select></label>
  <label class="field">פיצוי השהיה במ״ש<input dir="ltr" type="number" id="offset" step="5" min="-200" max="300" value="${cfg.offset}"></label>
  <p class="small">אם המיקרופון מזהה בעקביות נגינה מאוחרת בגלל השהיית המכשיר, ערך חיובי יקדים את הזמן הנמדד. ברירת המחדל היא 0.</p>
- <button class="primary wide" id="apply">שמירת הגדרות</button><button class="wide" id="clearCal">איפוס כיול הצלילים</button>
+ <button class="primary wide" id="apply">שמירת הגדרות</button><button class="wide border" id="autoCal">כיול אוטומטי${activeCal()?' · '+esc(activeCal().name):''}</button><button class="wide" id="clearCal">איפוס כיול הצלילים</button>
  <details><summary>על הסטודיו</summary><p class="small">ארבע תיבות פתיחה, בטהובן, אופוס 27 מס׳ 2. שמות התווים והחלוקה לרבעים הם עזרי לימוד. זיהוי הצלילים מכוון ל־<bdi>A4 = ${cfg.tune} Hz</bdi>. ציוני התרגול נשמרים בדפדפן הזה בלבד.</p>
  <p class="small" dir="ltr">Piano audio rendered with FluidSynth and TimGM6mb by Tim Brechbill and David Bolton (GPL v2). Music symbols and Hebrew fonts from Noto, SIL OFL 1.1. <a style="color:#c6bbff" href="Fonts-LICENSE.txt" target="_blank">Font license</a></p></details>`)
  $('sense').value=String(cfg.threshold)
- bind('apply',()=>{setTuning(+$('tuning').value);cfg.vol=+$('vol').value/100;cfg.headphones=$('phones').checked;cfg.threshold=+$('sense').value;cfg.offset=Math.min(300,Math.max(-200,+$('offset').value||0));save('cfg',cfg);if(ear)ear.setSensitivity(cfg.threshold);if(out)audio();closeModal();ui()})
- bind('clearCal',()=>{for(let i of [44100,48000,96000,ctx?.sampleRate])save(profileKey(i),{});if(ear){let old=ear;ear=new Ear(ctx.sampleRate,{},cfg.tune);ear.room=old.room;ear.baseline=old.baseline;ear.setSensitivity(cfg.threshold)}calProfiles={};closeModal();toast('כיול הצלילים אופס')})
+ bind('apply',()=>{setTuning(+$('tuning').value);cfg.vol=+$('vol').value/100;cfg.headphones=$('phones').checked;cfg.threshold=+$('sense').value;cfg.offset=Math.min(300,Math.max(-200,+$('offset').value||0));save('cfg',cfg);if(ear)ear.setSensitivity(senseK());if(out)audio();closeModal();ui()})
+ bind('autoCal',openCalibrations)
+ bind('clearCal',()=>{for(let i of [44100,48000,96000,ctx?.sampleRate])save(profileKey(i),{});if(ear){let old=ear;ear=makeEar(ctx.sampleRate);ear.room=old.room;ear.baseline=old.baseline;ear.setSensitivity(senseK())}calProfiles={};closeModal();toast('כיול הצלילים אופס')})
 })
 const lessons=[
  ['למצוא את שלושת הקלידים','ימין · תיבה 1 · תו אחר תו','R',0,0,'learn'],
@@ -825,7 +833,7 @@ async function fileTest(file){
  if(decoded.duration>90||decoded.duration<.35)throw Error()
  let sr=decoded.sampleRate,detector=makeEar(sr),pcm=decoded.getChannelData(0),peak=0
  for(let v of pcm)peak=Math.max(peak,Math.abs(v))
- detector.noise=Math.max(.00004,peak*.012*cfg.threshold)
+ detector.noise=Math.max(.00004,peak*.012*senseK())
  let found=[],chunk=Math.round(sr*.65)
  for(let i=0;i<pcm.length;i+=chunk){
  if(!valid())return
