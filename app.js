@@ -14,7 +14,7 @@ const paths={
  minus:'M5 12h14',plus:'M5 12h14M12 5v14',metro:'M4 21 9 3h5l5 18zM8 17h8M12 16l8-12M17 6l4 2',
  loop:'M3 11V9q0-4 4-4h12l-3-3m3 3-3 3M21 13v2q0 4-4 4H5l3 3m-3-3 3-3',
  names:'M3 17l5-11 5 11M5 13h6M16 10q5-2 5 2v5m0-4q-7 0-5 4 2 1 5-1',
- roll:'M3 5h18v14H3zM6 9h5M9 13h7M13 16h5',
+ roll:'M3 5h18v14H3zM6 9h5M9 13h7M13 16h5',fall:'M6 3v7M12 3v11M18 3v5M3 18h18M3 21h18',
  expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
  keyboard:'M2 5h20v14H2zM5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8',
  volume:'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14',
@@ -23,7 +23,7 @@ function ico(k){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['p
 all('[data-ico]').forEach(b=>{b.insertAdjacentHTML('afterbegin',ico(b.dataset.ico));if(b.title)b.setAttribute('aria-label',b.title)})
 function read(k,d){try{return JSON.parse(localStorage.getItem('noc3-'+k))??d}catch{return d}}
 function save(k,v){try{localStorage.setItem('noc3-'+k,JSON.stringify(v));return true}catch{return false}}
-const cfg={tune:419,bpm:40,metro:true,vol:.65,labels:true,map:false,offset:0,headphones:false,threshold:1,roll:false,piece:'moonlight-4',tempos:{},...read('cfg',{})}
+const cfg={tune:419,bpm:40,metro:true,vol:.65,labels:true,map:false,offset:0,headphones:false,threshold:1,roll:false,fall:false,piece:'moonlight-4',tempos:{},...read('cfg',{})}
 const profileKey=sr=>'profiles'+sr+'-'+cfg.tune
 function makeEar(sr){return new Ear(sr,read(profileKey(sr),{}),cfg.tune)}
 function setTuning(hz){
@@ -104,7 +104,7 @@ function bed(){
  if(!b)i++
  s+='<button tabindex="-1" class="key '+(b?'black':'')+'" aria-label="'+note(n)+'" data-n="'+n+'" style="left:'+x+'%;width:'+w+'%"><span class="letter">'+(cfg.map&&map[n]?map[n]:'')+'</span><span class="name">'+(n%12===0?note(n):'')+'</span></button>'
  }
- html('keybed',s);all('.key').forEach(k=>keys[k.dataset.n]=k)
+ html('keybed',s);all('.key').forEach(k=>keys[k.dataset.n]=k);if(fallv&&cfg.fall)requestAnimationFrame(()=>fallv.measure())
  $('keybed').hidden=mode==='tap';$('tapPad').hidden=mode!=='tap'
 }
 function drawBoard(){
@@ -130,7 +130,7 @@ function sheetAt(t){
  stripBar=m;const k=svg.getBoundingClientRect().width/(159+4*465.5),c=coordinates[m*12]
  sc.scrollTo({left:m===0?0:Math.max(0,(c[0]-c[1]*.56-26)*k),behavior:'smooth'})}
 }
-function paint(e,ok){if(board){board.paint(e,e.outside?'skip':ok);return}let g=$('n'+e.t+(e.h==='T'?'R':e.h));if(g)g.style.color=ok?'#008c69':'#bf4441'}
+function paint(e,ok){if(ok===false)e.miss=true;if(board){board.paint(e,e.outside?'skip':ok);return}let g=$('n'+e.t+(e.h==='T'?'R':e.h));if(g)g.style.color=ok?'#008c69':'#bf4441'}
 function targets(){return list.filter(e=>e.t===pos&&!e.hit&&!e.outside)}
 function view(){
  sheetAt(pos)
@@ -174,7 +174,7 @@ function ui(){
  $('demo').classList.toggle('on',phase==='demo');$('demo').disabled=phase==='loading'
  txt('bpm',cfg.bpm);html('loop',ico('loop')+range())
  for(let b of all('[data-hand]'))b.disabled=b.dataset.hand!=='both'&&!piece.hands.includes(b.dataset.hand)||b.dataset.hand==='both'&&piece.hands.length<2
- for(let [i,v] of Object.entries({roll:cfg.roll}))if($(i)){$(i).classList.toggle('on',!!v);$(i).setAttribute('aria-pressed',!!v)}
+ for(let [i,v] of Object.entries({roll:cfg.roll,fall:cfg.fall}))if($(i)){$(i).classList.toggle('on',!!v);$(i).setAttribute('aria-pressed',!!v)}
  for(let b of all('[data-mode],[data-hand]')){let on=b.dataset.mode===mode||b.dataset.hand===hand&&mode!=='tap';b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
  for(let [i,v] of Object.entries({mapping:cfg.map,labels:cfg.labels,metro:cfg.metro,loop,connect:stream||inputMidi})){
  $(i).classList.toggle('on',!!v);$(i).setAttribute('aria-pressed',!!v)}
@@ -197,6 +197,20 @@ function reset(){
 }
 function choose(h,a,b,m){hand=h;first=a;last=b;mode=m;loop=false;home=null;closeModal();reset()}
 // Where the player is now, in ticks (the next note in learn mode, the clock in test and demo).
+// State for the falling-notes view (fall.js), read on every animation frame.
+let fallv=null
+function fallState(){
+ const timed=phase==='test'||phase==='demo',[S]=span(),u=unit||tick(),bar=piece.barTicks||12
+ const now=timed?Math.max(S-bar,(clock()-runStart)/u+S):pos,bars=[]
+ for(let m=first;m<=last+1;m++)bars.push(piece.measureStart(m))
+ return{now,smooth:!timed,unit:u,bar,bars,notes:list.concat(otherHand,accomp),hand:mode==='tap'?'both':hand,names:cfg.labels,name:n=>note(n).slice(0,-1)}
+}
+function showFall(){
+ const c=$('fallview');if(!c||!c.getContext||typeof fallView!=='function')return
+ c.hidden=!cfg.fall;document.body.classList.toggle('falling',!!cfg.fall)
+ if(!fallv)fallv=fallView(c,$('keybed'),fallState)
+ if(cfg.fall){fallv.start();fallv.measure();fallv.jump(pos)}else fallv.stop()
+}
 function nowTick(){const [S,E]=span();if(phase==='test'||phase==='demo')return Math.max(S,Math.min(E-1,(clock()-runStart)/unit+S));return pos}
 // Start again from measure m: if something is playing it continues from there right away.
 function restartFrom(m,text){
@@ -793,6 +807,7 @@ function pieceTempo(notes){
  }
  return Object.entries(groups).filter(([m,g])=>g.length>=3).map(([measure,g])=>({measure,bpm:Math.round(mean(g))}))
 }
+bind('fall',()=>{cfg.fall=!cfg.fall;save('cfg',cfg);showFall();ui()})
 bind('roll',()=>{cfg.roll=!cfg.roll;save('cfg',cfg);boardKey='';sheetFrom=-1;reset()})
 // The tempo saved before the library existed belongs to the Moonlight opening.
 cfg.tempos['moonlight-4']??=cfg.bpm
@@ -842,4 +857,4 @@ async function fileTest(file){
  }
  finish()
  }catch(e){if(valid()){fileMode=false;openInput('לא ניתן לקרוא את ההקלטה. נסה קובץ WAV, MP3 או M4A עד 90 שניות ו־40 MB.')}}}
-
+showFall()
