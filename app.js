@@ -779,10 +779,15 @@ function openLibrary(){
  stopForMenu()
  const item=(id,num,title,info)=>{const b=bestScore(id);return '<button class="lesson'+(id===piece.id?' current':'')+'" data-piece="'+escapeHtml(id)+'"><b>'+(num?'<span class="num">'+num+'</span>':'')+escapeHtml(title)+(b!=null?'<span class="best">'+b+'%</span>':'')+'</b><small>'+escapeHtml(info)+'</small></button>'}
  let s='<div class="small">בחר יצירה או תרגיל. ההתקדמות נשמרת לכל אחד בנפרד.</div>'
- s+='<h3>בטהובן</h3>'+item('moonlight-4',0,'סונטת אור הירח · פתיחה','ארבע תיבות ראשונות · שבעה שיעורים מודרכים')+'<button class="wide border" id="libLessons">שיעורי הפתיחה של אור הירח</button>'
  const lib=typeof LIBRARY==='undefined'?[]:LIBRARY,own=lib.find(c=>c.id==='beethoven')
- if(own)s+=own.pieces.map(p=>item(p.id,0,p.he,p.title+' · '+(p.bpmRange?p.bpmRange.join('–')+' BPM':''))).join('')
- for(const c of lib.filter(c=>c.id!=='beethoven')){
+ const info=p=>p.title+' · '+(p.bpmRange?p.bpmRange.join('–')+' BPM':'')
+ // Pieces at the top, by theme: Beethoven first in "classical", then the collections marked top, grouped by p.group.
+ const groups=new Map([['קלאסי','']])
+ groups.set('קלאסי',item('moonlight-4',0,'סונטת אור הירח · פתיחה','ארבע תיבות ראשונות · שבעה שיעורים מודרכים')+'<button class="wide border" id="libLessons">שיעורי הפתיחה של אור הירח</button>'+
+  (own?own.pieces.map(p=>item(p.id,0,p.he,info(p))).join(''):''))
+ for(const c of lib.filter(c=>c.top))for(const p of c.pieces){const g=p.group||c.he;groups.set(g,(groups.get(g)||'')+item(p.id,0,p.he,info(p)))}
+ for(const [g,html] of groups)s+='<h3>'+escapeHtml(g)+'</h3>'+html
+ for(const c of lib.filter(c=>c.id!=='beethoven'&&!c.top)){
  s+='<h3>'+escapeHtml(c.he)+'</h3>'+(c.about?'<p class="small">'+escapeHtml(c.about)+'</p>':'')
  s+=c.pieces.map(p=>item(p.id,p.number,p.he,p.title+' · '+(p.bpmRange?p.bpmRange.join('–')+' BPM':''))).join('')
  }
