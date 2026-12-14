@@ -518,6 +518,22 @@ LIBRARY.push({id:'mathews1',he:'מתיוז · כיתה 1',title:'Mathews · Stan
  ' |: !mf!"^5"d\'c\'ba "^1"g2"^3"ab | "^5"c\'bag "^1"f2"^3"ga | "^5"bagf "^1"e2"^3"fg | "^5"agfe "^1"d4 | "^3"d"^2"^c"^1"d"^3"e "^5"gfed | "^1"=c2d"^3"e "^1"fgab | c\'2 "^4""^2".[Be].[Be] .[Be]2.[Be]2 | "^5""^1"!>![Af]2 z2 z4 :|\n'+
  '[V:L] F,2[A,C]2[A,C]2[A,C]2 | "_4"G,2[B,C]2[B,C]2[B,C]2 | "_5"E,2[B,C]2[B,C]2[B,C]2 | "_5"F,2[A,C]2[A,C]2[A,C]2 | F,2[A,C]2[A,C]2[A,C]2 | G,2"_1""_2"[CE]2[CE]2[CE]2 | [G,CE]4 [G,=B,DF]4 | [CE]2"_2"_B,2A,2G,2 |'+
  ' F,2[A,C]2[A,C]2[A,C]2 | "_4"G,2[B,C]2[B,C]2[B,C]2 | "_5"E,2[B,C]2[B,C]2[B,C]2 | "_5"F,2[A,C]2[A,C]2[A,C]2 | "_5"F,2[A,C]2[A,C]2[A,C]2 | G,2"_1""_2"[CE]2[CE]2[CE]2 | [G,CE]4 [G,=B,DF]4 | [CE]2 z2 z4 ||'+
- ' |: [K:clef=treble] "_4"B,2C2E2C2 | "_5"A,2C2F2 z2 | "_5"A,2^C2G2"_4"C2 | "_3"D2"_2"F2"_1"A4 | [B,DG]8 | [CFA]8 | z2 .[CG].[CG] .[CG]2.[CG]2 | "_2"F2 z2 z4 :|\n'}
+ ' |: [K:clef=treble] "_4"B,2C2E2C2 | "_5"A,2C2F2 z2 | "_5"A,2^C2G2"_4"C2 | "_3"D2"_2"F2"_1"A4 | [B,DG]8 | [CFA]8 | z2 .[CG].[CG] .[CG]2.[CG]2 | "_2"F2 z2 z4 :|\n'},
+{id:'m1-76',number:76,title:'A Lively Dance (For Two)',he:'ריקוד עליז (דואט)',bpm:72,bpmRange:[50,96],voices:['R','L','A','A'],
+ text:'דואט: אתה מנגן את המנגינה בשתי הידיים, והמורה מנגן ליווי. באפליקציה הליווי מתנגן לבד כשאתה עם אוזניות או במצב הדגמה. לפי הספר, צריך הרבה תרגול עד ששתי הידיים ינגנו את קטעי הסולם האלה חלק ומהר מספיק. את השש־עשריות לנגן קל ומקפץ, לא כבד. בספר כתוב שכל יד מנגנת אוקטבה מעל מה שמודפס; כאן התווים כבר כתובים בגובה שבו מנגנים. בספר: 96 לרבע מנוקד.',
+ abc:'X:1\nM:3/8\nL:1/16\nQ:3/8=72\nK:C\n%%staves {R L} {T1 T2}\nV:R clef=treble\nV:L clef=treble\nV:T1 clef=bass\nV:T2 clef=bass\n'+
+ '[V:R] !mf!"^1"e\'f\' | !>!g\'a\'g\'f\'e\'f\' | !>!g\'a\'g\'f\'e\'f\' | g\'2e\'2g\'2 | f\'4 "^1"d\'e\' | !>!f\'g\'f\'e\'d\'e\' | f\'g\'f\'e\'d\'e\' | f\'2d\'2f\'2 | e\'4 "^1"e\'f\' |'+
+ ' g\'a\'g\'f\'e\'f\' | g\'a\'g\'f\'e\'f\' | g\'2"^1"e\'2"^3"g\'2 | "^4"a\'4 g\'f\' | !>!"^1"e\'2"^5"g\'2f\'e\' | !>!d\'2f\'2e\'d\' | c\'2e\'2g\'2 | c\'4 |]\n'+
+ '[V:L] "_4"cd | !>!efedcd | !>!efedcd | e2c2e2 | d4 "_4"Bc | !>!dedcBc | dedcBc | d2B2d2 | c4 "_4"cd |'+
+ ' efedcd | efedcd | e2c2e2 | f4 "_2"e"_3"d | !>!"_4"c2"_2"e2dc | !>!B2d2gf | e2f2g2 | e4 |]\n'+
+ '[V:T1] z2 | z2[G,CE]2[G,CE]2 | z2[G,CE]2[G,CE]2 | z2[G,CE]2[G,CE]2 | z2[G,B,DF]2[G,B,DF]2 | z2[G,DF]2[G,DF]2 | z2[G,DF]2[G,DF]2 | z2[G,DF]2[G,DF]2 | z2[G,CE]2z2 |'+
+ ' z2[G,CE]2[G,CE]2 | z2[G,CE]2[G,CE]2 | z2[_B,CG]2[_B,CG]2 | z2[A,CF]2[_B,DF]2 | z2[G,CE]2[G,CE]2 | z2[G,B,F]2[F,B,]2 | [E,C]2[F,D]2[G,E]2 | [E,C]4 |]\n'+
+ '[V:T2] z2 | !mf![C,,C,]2z2z2 | [G,,,G,,]2z2z2 | [C,,C,]2z2z2 | [D,,D,]2z2z2 | [B,,,B,,]2z2z2 | [G,,,G,,]2z2z2 | [B,,,B,,]4[G,,,G,,]2 | [C,,C,]4z2 |'+
+ ' [C,,C,]2z2z2 | [G,,,G,,]2z2z2 | [E,,E,]6 | [F,,F,]4[D,,D,]2 | G,,6 | [G,,,G,,]6 | [C,,C,]4G,,2 | C,,4 |]\n'},
+{id:'m1-77',number:77,title:'Extension Exercises',he:'תרגילי מתיחה',bpm:80,bpmRange:[60,160],
+ text:'לפי הספר, בצורת חמש האצבעות הזאת היד נמתחת בין הצליל הרביעי לחמישי, וכך עולה על המקלדת קליד אחד בכל פעם. כל תיבה היא אותה דמות שחוזרת. בירידה יש כיווץ בין התיבות. המטרה: נגינה רצה חלקה מאוד, אחידה ובטוחה. בספר: 80 עד 160 לרבע.',
+ abc:head('4/4','1/8','1/4=80','C','bass')+
+ '[V:R] "^1"C"^2"D"^3"E"^4"F "^5"A"^4"G"^3"F"^2"E | "^1"DEFG BAGF | EFGA cBAG | FGAB dcBA | GABc edcB | ABcd fedc | Bcde gfed | cede c2 z2 || "^5"g"^4"f"^3"e"^2"d "^1"c"^2"d"^3"e"^1"c | "^5"fedc BcdB | edcB ABcA | dcBA GABG | cBAG FGAF | BAGF EFGE | AGFE DEFD | GFED C2 z2 |]\n'+
+ '[V:L] "_5"C,"_4"D,"_3"E,"_2"F, "_1"A,"_2"G,"_3"F,"_4"E, | "_5"D,E,F,G, B,A,G,F, | E,F,G,A, CB,A,G, | F,G,A,B, DCB,A, | G,A,B,C EDCB, | A,B,CD FEDC | B,CDE GFED | CEDE C2 z2 || "_1"G"_2"F"_3"E"_4"D "_5"C"_4"D"_3"E"_5"C | "_1"FEDC B,CDB, | EDCB, A,B,CA, | DCB,A, G,A,B,G, | CB,A,G, F,G,A,F, | B,A,G,F, E,F,G,E, | A,G,F,E, D,E,F,D, | G,F,E,D, C,2 z2 |]\n'}
  ]})
 }
