@@ -331,6 +331,8 @@ class StrikeTracker{
  f.push({at,bins,rise,total,energy,open})
  if(f.length>18)f.shift()
  if(f.length<6)return []
+ let late=this.partner(at,bins)
+ if(late.length)return late
  let k=f.length-5,hit=f[k]
  if(!hit.open||hit.at-this.last<173||hit.rise<hit.total*.16*this.k.rise||hit.rise<.45*this.k.rise)return []
  if(f.slice(Math.max(0,k-4)).some(v=>v.rise>hit.rise))return []
@@ -402,9 +404,12 @@ class StrikeTracker{
  // Two treble keys struck together (for example both hands above C4): report a second pitch when its own
  // fundamental rises with the attack and it is not a partial of the first (octave, twelfth, double octave...).
  // Partials that coincide with a partial of the first note are not evidence for the second.
+ // A soft key under a loud one (a quiet left hand) still shows a whole harmonic series rising: its fundamental,
+ // second and third partials, none of them shared with the loud key.
+ let soft=c=>c.h[1]>.05&&c.h[2]>.05&&own(c)>.12&&c.score>.17*this.k.second
  let own=c=>[1,2,3].reduce((t,j)=>{const r=(j+1)*2**((c.n-top.n)/12);return Math.abs(r-Math.round(r))<.03?t:t+c.h[j]},0)
  // A key an octave, twelfth or two octaves below the first still counts when its own fundamental rose (the C4 under a C5).
- let second=right.filter(c=>c!==top&&c!==alias&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>.05||c.h[0]>.2)&&c.score>.25*this.k.second).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
+ let second=right.filter(c=>c!==top&&c!==alias&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>.05||c.h[0]>.2)&&(c.score>.25*this.k.second||soft(c))).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
  if(second)add(second.n,Math.min(.9,.42+second.score*.3))
  }
  // A clear isolated match to a personal calibration can resolve octave ambiguity: it replaces a key an octave
@@ -418,8 +423,34 @@ class StrikeTracker{
  else if(same&&!onsets.some(o=>o.n===n)){same.n=n;same.rel=Math.min(.99,best[0].sim)}
  }
  }
- if(onsets.length)this.last=hit.at
+ if(onsets.length){this.last=hit.at;this.pend={at:hit.at,time,before,att:after[2].bins,notes:onsets.map(o=>o.n)}}
  return onsets
+ }
+ // A quiet key struck with a loud one (a soft left hand under the right) is hidden in the attack. About 0.2 s later
+ // the loud key has faded and the quiet one has not: report it then, when its fundamental, second and third partials
+ // all stand well above what rang before the attack, it grew against the loud key since the attack, and it is not a
+ // partial of a key already reported. A new reported attack cancels the wait.
+ partner(at,bins){
+ let p=this.pend
+ if(!p||at-p.at<200)return []
+ this.pend=null
+ if(at-p.at>300)return []
+ let prev=this.frames.at(-2).bins,cur=new Float32Array(NB),delta=new Float32Array(NB),mx=0
+ for(let i=10;i<NB;i++){cur[i]=(bins[i]+prev[i])/2;delta[i]=Math.max(0,cur[i]-1.3*p.before[i]);mx=Math.max(mx,delta[i])}
+ if(mx<.014)return []
+ let peak=(a,freq)=>{let c=freq/this.hz,span=Math.max(1.8,.013*c),v=0;for(let i=Math.max(1,Math.floor(c-span));i<Math.min(NB-1,c+span+1);i++)v=Math.max(v,a[i]);return v}
+ let at0=(n,j)=>PITCH(n)*this.tune/440*j*(1+.00009*j*j)
+ let loud=p.notes.map(n=>[peak(cur,at0(n,1)),peak(p.att,at0(n,1))]).sort((x,y)=>y[1]-x[1])[0]
+ let related=n=>p.notes.some(m=>{let d=Math.abs(n-m);return d<=2||[12,19,24,28,31].includes(d)||m>n&&[12,19,24].includes(m-n)})
+ let best=null
+ for(let n=51;n<=76;n++){
+ if(related(n))continue
+ let h=[1,2,3].map(j=>peak(delta,at0(n,j))/mx)
+ if(h[0]<.15||h[1]<.08||h[2]<.06)continue
+ let grew=peak(cur,at0(n,1))/Math.max(1e-9,loud[0])>1.6*peak(p.att,at0(n,1))/Math.max(1e-9,loud[1])
+ if(grew&&(!best||h[0]>best.h))best={n,h:h[0]}
+ }
+ return best?[{n:best.n,at:p.time+30,rel:.55,amp:mx*best.h,late:true}]:[]
  }
 }
 
@@ -466,6 +497,9 @@ class BassTracker{
  for(let i=Math.floor(36/this.hz);i<NB;i++){const d=Math.max(0,later[i]-1.18*base[i])**2;full+=d;if(i<157/this.hz)lowRise+=d}
  let upperPartials=Math.min(...rows.map(r=>r.h.slice(3,8).filter(x=>x>.07).length))
  if(lowRise<full*.15*this.k.thud&&upperPartials<=2)return []
+ // When almost all of the new sound is above the bass (under 5%), the "upper partials" are the treble keys that
+ // were struck: on Avichai's piano this was the knock of a loud right-hand key, heard as D♯2.
+ if(lowRise<full*.05*this.k.thud)return []
  if(low)add(n,.6+rows.length*.067)
  if(upper)add(n+12,.59+rows.length*.06)
  if(result.length){this.last=attack.at;this.peak=attack.rise}
