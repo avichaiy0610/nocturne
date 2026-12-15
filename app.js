@@ -418,6 +418,19 @@ function listen(o){
  }
  }
  let wanted=phase==='learn'?targets().find(e=>e.n===a.n):match(list,a.n,(t-runStart)+piece.measureStart(first)*unit,unit,gu)
+ // Learn mode follows the player: when a note of the next step (or the one after, after 1.5 s) is played clearly, the player has moved
+ // on, so the keys still waiting here (often one the microphone missed) are marked unclear and the run continues
+ // instead of waiting on them for ever. They do not count as successes.
+ if(phase==='learn'&&!wanted&&!a.partial&&a.rel>=.5){
+ let ahead=[...new Set(list.filter(e=>e.t>pos&&!e.hit&&!e.unsure).map(e=>e.t))].slice(0,t-lastAdvanceAt>1500?2:1)
+ let at=ahead.find(time=>list.some(e=>e.t===time&&e.n===a.n&&!e.hit))
+ if(at!=null&&!list.some(e=>e.hit&&e.n===a.n&&t-e.time<300)){
+ for(let x of list)if(x.t<at&&!x.hit&&!x.unsure&&!x.outside){x.unsure=true;x.skipped=t;paint(x,false)}
+ pos=at;lastAdvanceAt=t;view();wanted=targets().find(e=>e.n===a.n)
+ }
+ }
+ // A key heard a moment after the run moved past it (a quiet left hand is reported up to 0.3 s late) still counts.
+ if(phase==='learn'&&!wanted){let late=list.find(x=>x.unsure&&!x.hit&&x.n===a.n&&x.skipped!=null&&t-x.skipped<450);if(late){late.unsure=false;late.hit=true;late.time=t;late.err=0;late.rel=a.rel;paint(late,true);continue}}
  if(!wanted){
  if(a.rel<.64||o.onsets.some(b=>b!==a&&b.amp>a.amp)||list.some(e=>e.hit&&Math.abs(e.time-t)<175))continue
  if(phase==='learn'&&list.some(e=>e.hit&&e.n===a.n&&t-e.time<460))continue
@@ -443,18 +456,21 @@ function nextCal(){
  openInput(ok?'הכיול הסתיים. נגן צליל לבדיקה.':'הכיול פעיל בתרגול הנוכחי.');return}
  c.stage='quiet';c.quiet=0;calPage()
 }
+// Per-key calibration. A piano rings for seconds, so it never waits for silence: each new attack is a try. The key
+// counts when the detector heard that key in the attack or the frames match it clearly; otherwise "play it again".
 function train(o){
  let c=calib,n=c.notes[c.index]
- if(c.stage==='quiet'){
- c.quiet=!o.open?c.quiet+1:0
- if(c.quiet>=9){c.stage='ready';txt('stage','עכשיו נגן את התו והחזק אותו')}
- }else if(c.stage==='ready'&&o.open){c.start=o.ms;c.stage='listen';c.frames=[]}
- else if(c.stage==='listen'){
+ if(c.stage==='quiet'||c.stage==='ready'){
+ if(c.stage==='quiet'){c.stage='ready';txt('stage','עכשיו נגן את התו והחזק אותו')}
+ if(o.onsets.length&&o.open){c.start=o.ms;c.stage='listen';c.frames=[];c.heard=o.onsets.some(a=>a.n===n)}
+ }else if(c.stage==='listen'){
  let dt=o.ms-c.start
+ if(o.onsets.some(a=>a.n===n))c.heard=true
  if(dt>160&&o.open)c.frames.push(o)
- if(dt>460){
- let rows=c.frames.filter(f=>f.confidence[n]>.25)
- if(rows.length<4){txt('stage','התו לא זוהה בבירור. שחרר ונסה שוב.');c.stage='quiet';c.quiet=0;return}
+ if(dt>520){
+ let rows=c.frames.filter(f=>f.confidence[n]>.2)
+ if(c.heard&&c.frames.length>=4)rows=c.frames
+ if(rows.length<4){txt('stage','לא שמעתי את '+note(n)+' בבירור. נגן אותו שוב.');c.stage='ready';return}
  let v=new Float32Array(NB);for(let f of rows){let a=norm(f.v);for(let i=0;i<NB;i++)v[i]+=a[i]}
  c.buf[n]=Array.from(norm(v),x=>Math.round(x*1000));nextCal()
  }}
@@ -522,8 +538,9 @@ function press(n,id,t,mic=false,rel=1){
  if(keys[n]){let k=keys[n];k.classList.add('error');setTimeout(()=>k.classList.remove('error'),300)}
  msg(mode==='tap'?'מחוץ לקצב':(mic?'שמעתי ':'נוגן ')+note(n)+(targets().length?' · נסה '+targets().map(x=>note(x.n)).join(' + '):''),'bad',690)
  }}
+let lastAdvanceAt=0
 function advance(){
- pendingAdvance++
+ pendingAdvance++;lastAdvanceAt=clock()
  let next=list.find(e=>!e.hit&&!e.unsure)
  if(!next){finish();return}
  pos=next.t;view()

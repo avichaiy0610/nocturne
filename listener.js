@@ -178,7 +178,8 @@ class Ear{
  }
  if(!open)this.opened=Infinity;else if(this.opened===Infinity)this.opened=ms
  if(fast&&this.strikes){
- let at=ms-WIN*500/this.rate,bass=this.bass.step(filtered,at,open),right=this.strikes.step(filtered,at,open).filter(a=>a.n>=51)
+ let at=ms-WIN*500/this.rate;this.bass.trebleAt=this.strikes.last
+ let bass=this.bass.step(filtered,at,open),right=this.strikes.step(filtered,at,open).filter(a=>a.n>=51)
  return {ms,rms,at,raw,open,onsets:this.merge(right,bass,at)}
  }
  let v=features(filtered,this.hz)
@@ -231,6 +232,7 @@ class Ear{
  // A sustained, stable pitch is evidence even without a sharp onset.
  let evidence=this.track(filtered,at,open,power,confidence,p,onsets)
  if(this.strikes){
+ this.bass.trebleAt=this.strikes.last
  let bass=this.bass.step(filtered,at,open)
  let right=this.strikes.step(filtered,at,open).filter(a=>a.n>=51)
  onsets=this.merge(right,bass,at)
@@ -443,14 +445,14 @@ class StrikeTracker{
  if(second)add(second.n,Math.min(.9,.42+second.score*.3))
  }
  // A clear isolated match to a personal calibration can resolve octave ambiguity: it replaces a key an octave
- // away, or stands alone when nothing was found. It never removes the other keys of a chord.
- if(this.learned.length){
+ // away. It never removes the other keys of a chord, and never adds a key on its own (the per-key calibration
+ // stores steady sound, not attacks, so a match alone invented keys that were not played).
+ if(this.learned.length&&onsets.length){
  let attack=norm(features(delta,this.hz))
  let best=this.learned.map(([n,v])=>({n,sim:dot(v,attack)})).sort((a,b)=>b.sim-a.sim)
  if(best[0].sim>.88&&best[0].sim-(best[1]?.sim||0)>.10){
  let n=best[0].n,same=onsets.find(o=>Math.abs(o.n-n)===12)
- if(!onsets.length)add(n,best[0].sim)
- else if(same&&!onsets.some(o=>o.n===n)){same.n=n;same.rel=Math.min(.99,best[0].sim)}
+ if(same&&!onsets.some(o=>o.n===n)){same.n=n;same.rel=Math.min(.99,best[0].sim)}
  }
  }
  if(soon)onsets=onsets.filter(o=>!this.pend?.notes?.includes(o.n)&&!(this.lastNotes||[]).some(m=>[0,12,19,24].includes(Math.abs(o.n-m))))
@@ -528,9 +530,10 @@ class BassTracker{
  for(let i=Math.floor(36/this.hz);i<NB;i++){const d=Math.max(0,later[i]-1.18*base[i])**2;full+=d;if(i<157/this.hz)lowRise+=d}
  let upperPartials=Math.min(...rows.map(r=>r.h.slice(3,8).filter(x=>x>.07).length))
  if(lowRise<full*.15*this.k.thud&&upperPartials<=2)return []
- // When almost all of the new sound is above the bass (under 5%), the "upper partials" are the treble keys that
- // were struck: on Avichai's piano this was the knock of a loud right-hand key, heard as D♯2.
- if(lowRise<full*.05*this.k.thud)return []
+ // When almost all of the new sound is above the bass (under 5%) and a treble key was struck at that moment, the
+ // "upper partials" are that key: on Avichai's piano this was the knock of a loud right-hand key, heard as D♯2.
+ // Without a treble key it stays a bass note: a phone hears little below 150 Hz, so a real low key alone looks the same.
+ if(lowRise<full*.05*this.k.thud&&Math.abs(attack.at-(this.trebleAt??-1e9))<90)return []
  if(low)add(n,.6+rows.length*.067)
  if(upper)add(n+12,.59+rows.length*.06)
  if(result.length){this.last=attack.at;this.peak=attack.rise}
