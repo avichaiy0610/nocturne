@@ -191,7 +191,7 @@ function reset(){
  list=piece.events(first,last,hand,mode);extra=[];heard=[];unclear=[];finished=null
  accomp=piece.accomp?piece.accomp(first,last):[]
  otherHand=hand==='both'||piece.legacy?[]:piece.events(first,last,hand==='R'?'L':'R','learn')
- // The detector hears MIDI 28–79 only: notes outside are shown grey and are not graded by mic.
+ // The detector hears MIDI 28–96 only: notes outside are shown grey and are not graded by mic.
  if(!piece.legacy&&isMic())for(let e of list)if(e.n&&(e.n<MIC_RANGE[0]||e.n>MIC_RANGE[1]))e.unsure=e.outside=true
  pos=(list.find(e=>!e.unsure)||{t:pos}).t
  let seg=100/(last-first+1);$('track').style.backgroundImage='linear-gradient(to right,#dedde440 99%,transparent 99%),repeating-linear-gradient(to right,#dfdfe5 0 calc('+seg+'% - 3px),transparent calc('+seg+'% - 3px) '+seg+'%)'
@@ -385,7 +385,8 @@ function listen(o){
  if($('noteLive')&&o.ms-liveNoteTime>1600)txt('noteLive','—')
  if($('check')&&o.ms-liveNoteTime>2200&&o.open)txt('check','יש אות, אך אין תו יציב. נסה לנגן ללא פדל או למדוד שוב את רעש החדר.')
  }
- let visible=o.onsets.filter(a=>handOk(a.n)&&
+ // A treble onset that is only a partial of a bass key struck with it is shown only when it is the note to play.
+ let visible=o.onsets.filter(a=>handOk(a.n)&&(!a.partial||targets().some(e=>e.n===a.n))&&
  (a.rel>=.50||a.n>=51&&(a.rel>=.32&&o.evidence.some(e=>e.n===a.n)||targets().some(e=>e.n===a.n))))
  if(visible.length){
  if(o.ms-liveNoteTime>177)liveNotes=[]

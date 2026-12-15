@@ -2,7 +2,7 @@
 // measures, beats, ticks and events(first,last,hand,mode). ABC pieces are parsed and
 // sequenced by abcjs (repeats, ties, key signatures, tuplets); this file only adapts that
 // output. The Moonlight opening is the hand-drawn legacy piece from music.js.
-const LIBRARY=[],WHOLE=48,MIC_RANGE=[28,79]
+const LIBRARY=[],WHOLE=48,MIC_RANGE=[28,96]
 // Browser: global from vendor/abcjs-basic-min.js. Node tests assign globalThis.ABCJS first.
 const abcLib=()=>globalThis.ABCJS
 

@@ -2,6 +2,7 @@
 const PITCH=n=>440*2**((n-69)/12)
 const SIZE=4096,WIN=2048,NB=900
 // Detector knobs: multipliers on the tuned constants. All 1 = the default detector. Set by auto-calibration.
+const TOP_KEY=96
 const KNOBS={sense:1,rise:1,top:1,second:1,bass:1,thud:1,bassRise:1,soft:1}
 function norm(a){let s=0;for(let v of a)s+=v*v;s=Math.sqrt(s)||1;for(let i=0;i<a.length;i++)a[i]/=s;return a}
 const windowFn=Float32Array.from({length:WIN},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/WIN))
@@ -116,7 +117,7 @@ class Ear{
  this.sensitivity=k
  this.noise=Math.max(.000012,Math.min(.001,(this.baseline??.00015)*1.55))*k
  }
- reset(){this.bass=this.strike?new BassTracker(this.hz,this.tune,this.knobs):null;this.strikes=this.strike?new StrikeTracker(this.hz,this.tune,this.profiles,this.knobs):null;this.trail=[];this.stable={};this.buf.fill(0);this.len=0;this.sum=0;this.k=0;this.prev=new Float32Array(90);this.last=new Float64Array(90).fill(-1e4);this.cand={};this.seq=[];this.pairQueue=[];this.opened=Infinity}
+ reset(){this.bass=this.strike?new BassTracker(this.hz,this.tune,this.knobs):null;this.strikes=this.strike?new StrikeTracker(this.hz,this.tune,this.profiles,this.knobs):null;this.trail=[];this.stable={};this.buf.fill(0);this.len=0;this.sum=0;this.k=0;this.prev=new Float32Array(90);this.last=new Float64Array(90).fill(-1e4);this.cand={};this.seq=[];this.pairQueue=[];this.opened=Infinity;this.held=[]}
  push(data,end,cb){
  let sr=this.rate*this.step
  for(let i=0;i<data.length;i++){
@@ -139,6 +140,20 @@ class Ear{
  buf.copyWithin(0,256);len-=256
  }}
  return out
+ }
+ // A low key alone sends its upper partials (an octave, a twelfth, two octaves... up) into the treble, where they read
+ // as keys (C♯2 + C♯3 alone was heard with C♯4 and G♯3). The bass decides later than the treble, so treble
+ // onsets are held back for a moment. One that is a partial of a bass key struck with it is kept, with a low
+ // confidence: it still counts when it is the note the player should play (the G♯3 that starts the Moonlight
+ // triplets over the C♯ octave), and is otherwise not shown and not marked as a wrong note. (The bass decides up to
+ // about 90 ms after the treble, so treble onsets wait 110 ms.)
+ merge(right,bass,at){
+ for(let o of right)this.held.push({o,until:at+110})
+ this.lows=[...(this.lows||[]).filter(b=>at-b.at<300),...bass]
+ for(let b of this.lows)for(let h of this.held)if(Math.abs(h.o.at-b.at)<120&&[12,19,24,28,31,34,36].includes(h.o.n-b.n)){h.o.rel=Math.min(h.o.rel,.4);h.o.partial=true}
+ let out=this.held.filter(h=>h.until<=at).map(h=>h.o)
+ this.held=this.held.filter(h=>h.until>at)
+ return [...out,...bass]
  }
  // fast: only the onsets of the tuned path (StrikeTracker and BassTracker), which is all calibration scores.
  replay(frames,cb,fast){for(let f of frames)cb(this.analyze(f.ms,f,fast))}
@@ -164,7 +179,7 @@ class Ear{
  if(!open)this.opened=Infinity;else if(this.opened===Infinity)this.opened=ms
  if(fast&&this.strikes){
  let at=ms-WIN*500/this.rate,bass=this.bass.step(filtered,at,open),right=this.strikes.step(filtered,at,open).filter(a=>a.n>=51)
- return {ms,rms,at,raw,open,onsets:[...right,...bass]}
+ return {ms,rms,at,raw,open,onsets:this.merge(right,bass,at)}
  }
  let v=features(filtered,this.hz)
   let {p,confidence,power}=fit(v,this.dict,this.profiles)
@@ -218,7 +233,7 @@ class Ear{
  if(this.strikes){
  let bass=this.bass.step(filtered,at,open)
  let right=this.strikes.step(filtered,at,open).filter(a=>a.n>=51)
- onsets=[...right,...bass]
+ onsets=this.merge(right,bass,at)
  }
  return {ms,rms,at,raw,open,found:found.slice(0,4),onsets,v,p,power,confidence,evidence}
  }
@@ -328,14 +343,20 @@ class StrikeTracker{
  energy+=x*x;total+=Math.sqrt(x)
  rise+=Math.max(0,Math.sqrt(x)-1.08*Math.sqrt(y))
  }
- f.push({at,bins,rise,total,energy,open})
+ // Keys above G♯6 have their fundamental above this band: their attack is measured from 1.67 to 2.5 kHz apart.
+ let hr=0,ht=0
+ for(let i=570;i<NB-30;i++){let x=bins[i],y=prior?.[i]||0;ht+=Math.sqrt(x);hr+=Math.max(0,Math.sqrt(x)-1.08*Math.sqrt(y))}
+ f.push({at,bins,rise,total,energy,open,hr,ht})
  if(f.length>18)f.shift()
  if(f.length<6)return []
  let late=this.partner(at,bins)
  if(late.length)return late
  let k=f.length-5,hit=f[k]
- if(!hit.open||hit.at-this.last<173||hit.rise<hit.total*.16*this.k.rise||hit.rise<.45*this.k.rise)return []
- if(f.slice(Math.max(0,k-4)).some(v=>v.rise>hit.rise))return []
+ let main=hit.rise>=hit.total*.16*this.k.rise&&hit.rise>=.45*this.k.rise,high=!main&&hit.hr>=hit.ht*.16*this.k.rise&&hit.hr>=.45*this.k.rise
+ // The other hand often lands 0.1–0.17 s after the first: such an attack may only add keys not just reported.
+ let soon=hit.at-this.last<173
+ if(!hit.open||hit.at-this.last<100||!main&&!high)return []
+ if(f.slice(Math.max(0,k-4)).some(v=>main?v.rise>hit.rise:v.hr>hit.hr))return []
  let before=f[Math.max(0,k-5)].bins,after=f.slice(-3)
  let delta=new Float32Array(NB),mx=0
  for(let i=10;i<NB;i++){
@@ -364,7 +385,7 @@ class StrikeTracker{
  if(newEnergy<.175*this.k.soft*level&&level<f[k-2].energy*.78)return []
  if(newEnergy<.066*this.k.soft*level||newEnergy>20*mx*mx)return []
  let pitches=[]
- for(let n=28;n<=79;n++){
+ for(let n=28;n<=TOP_KEY;n++){
  let h=partials(n)
  pitches[n]=h
  }
@@ -376,14 +397,17 @@ class StrikeTracker{
  }
  bass.sort((a,b)=>b.score-a.score)
  let low=bass[0]
- // Up to G5, the top of the microphone range (F5 and G5 were heard an octave low before).
- for(let n=51;n<=79;n++){
+ // Up to C7. F5 and G5 were heard an octave low before; above E6 the second partial is past 2.6 kHz, where the
+ // spectrum ends, so those keys rely on a clear fundamental alone.
+ for(let n=51;n<=TOP_KEY;n++){
  let h=pitches[n],score=h[0]+.74*h[1]+.59*h[2]+.43*h[3]+.39*h[4]
  if(n===57)score+=h[1]*.45
  if(h[0]<.09&&!(h[1]>.28&&(h[2]>.045||h[3]>.055)))continue
  right.push({n,score,h})
  }
  right.sort((a,b)=>b.score-a.score)
+ // An attack heard only above 1.67 kHz can only be a high key (C6 and up).
+ if(high)right=right.filter(c=>c.n>=84)
  if(low)for(let candidate of right){
  // Suppress bass overtones that coincide with a treble fundamental.
  let ratio=2**((candidate.n-low.n)/12)
@@ -394,6 +418,12 @@ class StrikeTracker{
  // A key an octave below the true one wins when its second partial is the new key's fundamental (G5 struck while
  // C4 rings was heard as G4). A real lower key shows its own fundamental or third partial in the attack.
  if(top&&top.n>=60){let up=right.find(c=>c.n===top.n+12);if(up&&top.h[0]<.45*top.h[1]&&top.h[2]<.08&&up.h[0]>.75*top.h[1]){alias=top;top=up}}
+ // Above G5 the reverse also happens: the second, third or fourth partial of a key played lower rises faster than its
+ // fundamental (a D5 heard as A6). A high key wins only when no key that it could be a partial of rose with it.
+ // A second key above G5 has no partials inside the spectrum to support it: it needs a strong fundamental.
+ // The key an octave below also wins when its third partial rose, which the high key cannot explain (a C5 struck
+ // while C4 rings has its own fundamental hidden under the C4's second partial, and was heard as C6).
+ if(top&&top.n>79){let low=right.find(c=>[12,19,24,28,31].includes(top.n-c.n)&&c.h[0]>.25*top.h[0]||c.n===top.n-12&&c.h[2]>=.1);if(low){alias=top;top=low}}
  // The top keys (E5 and up) through a phone often show only a fundamental: enough when no other key rose near it.
  let alone=top&&top.n>=76&&top.h[0]>.55&&right.every(c=>c===top||c===alias||c.h[0]<.5*top.h[0])
  let time=hit.at-2,onsets=[]
@@ -409,7 +439,7 @@ class StrikeTracker{
  let soft=c=>c.h[1]>.05&&c.h[2]>.05&&own(c)>.12&&c.score>.17*this.k.second
  let own=c=>[1,2,3].reduce((t,j)=>{const r=(j+1)*2**((c.n-top.n)/12);return Math.abs(r-Math.round(r))<.03?t:t+c.h[j]},0)
  // A key an octave, twelfth or two octaves below the first still counts when its own fundamental rose (the C4 under a C5).
- let second=right.filter(c=>c!==top&&c!==alias&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>.05||c.h[0]>.2)&&(c.score>.25*this.k.second||soft(c))).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
+ let second=right.filter(c=>c!==top&&c!==alias&&(c.n<=79||c.h[0]>.5)&&!(c.n>top.n&&[12,19,24,28,31].includes(c.n-top.n))&&!(c.n<top.n&&[12,19,24].includes(top.n-c.n)&&c.h[0]<.2)&&Math.abs(c.n-top.n)>2&&c.h[0]>.08*this.k.second&&(own(c)>(c.h[0]<.15?.1:.05)||c.h[0]>.2)&&(c.score>.25*this.k.second||soft(c))).sort((x,y)=>y.h[0]+.4*own(y)-x.h[0]-.4*own(x))[0]
  if(second)add(second.n,Math.min(.9,.42+second.score*.3))
  }
  // A clear isolated match to a personal calibration can resolve octave ambiguity: it replaces a key an octave
@@ -423,7 +453,8 @@ class StrikeTracker{
  else if(same&&!onsets.some(o=>o.n===n)){same.n=n;same.rel=Math.min(.99,best[0].sim)}
  }
  }
- if(onsets.length){this.last=hit.at;this.pend={at:hit.at,time,before,att:after[2].bins,notes:onsets.map(o=>o.n)}}
+ if(soon)onsets=onsets.filter(o=>!this.pend?.notes?.includes(o.n)&&!(this.lastNotes||[]).some(m=>[0,12,19,24].includes(Math.abs(o.n-m))))
+ if(onsets.length){this.last=hit.at;this.lastNotes=onsets.map(o=>o.n);this.pend={at:hit.at,time,before,att:after[2].bins,notes:onsets.map(o=>o.n)}}
  return onsets
  }
  // A quiet key struck with a loud one (a soft left hand under the right) is hidden in the attack. About 0.2 s later
