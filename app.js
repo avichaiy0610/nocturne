@@ -306,10 +306,10 @@ async function connectMic(){
  if(!workletLoaded){await ctx.audioWorklet.addModule('capture.js');workletLoaded=true}
  if(ident!==acInputId)return
  rec=new AudioWorkletNode(ctx,'piano-input')
- rec.port.onmessage=e=>{if(ident===acInputId){keepAudio(e.data.data);ear.push(e.data.data,e.data.end,listen)}}
+ rec.port.onmessage=e=>{if(ident===acInputId){keepAudio(e.data.data,e.data.end);ear.push(e.data.data,e.data.end,listen)}}
  }catch{
  rec=ctx.createScriptProcessor(1024,1,1)
- rec.onaudioprocess=e=>{if(ident===acInputId){keepAudio(e.inputBuffer.getChannelData(0));ear.push(e.inputBuffer.getChannelData(0),clock(),listen)}}
+ rec.onaudioprocess=e=>{if(ident===acInputId){keepAudio(e.inputBuffer.getChannelData(0),clock());ear.push(e.inputBuffer.getChannelData(0),clock(),listen)}}
  }
  src.connect(rec).connect(silent)
  got.getAudioTracks()[0].onended=()=>{if(ident===acInputId){disconnect();reset();openInput('החיבור למיקרופון הופסק. אפשר להתחבר מחדש.')}}
@@ -368,7 +368,7 @@ function listen(o){
  return
  }
   if(calib){train(o);return}
- liveFrame(o)
+ liveFrame(o);logHeard(o)
  if(o.open)latestSignal=o.ms
  if(phase==='demo'||phase==='loading'||mode==='tap'&&working())return
  if(o.ms-lastLevelAt>130){
@@ -489,6 +489,7 @@ async function connectMidi(){
 }
 bind('connect',()=>openInput())
 bind('micWatch',()=>openInput())
+bind('saveTake',()=>saveLastTake())
 bind('pass',()=>{
  if(phase!=='learn'||!stream)return
  let missing=targets();if(!missing.length)return

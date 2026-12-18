@@ -28,13 +28,18 @@ function useCal(id){
 }
 
 // ---------- recent microphone audio (for "save the last take" and for recording a calibration) ----------
-let micChunks=[],micSamples=0,calTake=null
-function keepAudio(data){
+let micChunks=[],micSamples=0,calTake=null,micEnd=0,micLog=[]
+function keepAudio(data,end){
  let copy=Float32Array.from(data)
- micChunks.push(copy);micSamples+=copy.length
+ micChunks.push(copy);micSamples+=copy.length;micEnd=end??clock()
  let cap=(ctx?.sampleRate||48000)*180
  while(micSamples-micChunks[0].length>cap){micSamples-=micChunks[0].length;micChunks.shift()}
  if(calTake)calTake.push(copy)
+}
+// What the detector heard, kept with the audio so a saved take shows Claude exactly what the site decided.
+function logHeard(o){
+ for(let a of o.onsets)micLog.push({at:Math.round(a.at),n:a.n,rel:Math.round(a.rel*100)/100,...(a.bass?{bass:1}:{}),...(a.partial?{partial:1}:{}),...(a.late?{late:1}:{})})
+ let from=micEnd-190000;while(micLog.length&&micLog[0].at<from)micLog.shift()
 }
 function joinChunks(chunks){
  let n=chunks.reduce((s,c)=>s+c.length,0),out=new Float32Array(n),i=0
@@ -45,17 +50,30 @@ function downloadBlob(blob,name){
  let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()
  setTimeout(()=>URL.revokeObjectURL(a.href),4000)
 }
-function wavBlob(pcm,sr){
- let b=new DataView(new ArrayBuffer(44+pcm.length*2)),w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)))
- w(0,'RIFF');b.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true)
+// 16-bit WAV; note (optional text) goes in a LIST/INFO comment chunk after the audio, which players ignore.
+function wavBlob(pcm,sr,note){
+ let text=note?new TextEncoder().encode(note):null,cl=text?text.length+1+(text.length+1)%2:0,extra=text?12+8+cl:0
+ let b=new DataView(new ArrayBuffer(44+pcm.length*2+extra)),w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)))
+ w(0,'RIFF');b.setUint32(4,36+pcm.length*2+extra,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true)
  b.setUint32(24,sr,true);b.setUint32(28,sr*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,pcm.length*2,true)
  for(let i=0;i<pcm.length;i++)b.setInt16(44+i*2,Math.max(-1,Math.min(1,pcm[i]))*32767,true)
+ if(text){let o=44+pcm.length*2;w(o,'LIST');b.setUint32(o+4,4+8+cl,true);w(o+8,'INFO');w(o+12,'ICMT');b.setUint32(o+16,cl,true);text.forEach((c,i)=>b.setUint8(o+20+i,c))}
  return new Blob([b],{type:'audio/wav'})
+}
+// Everything needed to replay the take as the site heard it: piece, hand, mode, tuning, calibration, the notes the
+// run expected with what happened to each, and every onset the detector reported (times in ms from the audio start).
+function takeNote(pcm,sr){
+ let start=micEnd-pcm.length*1000/sr,c=activeCal(),rel=t=>Math.round(t-start)
+ return JSON.stringify({site:'nocturne',piece:piece.id,hand,mode,phase,tune:cfg.tune,offset:cfg.offset,threshold:cfg.threshold,
+ calibration:c?{name:c.name,tune:c.tune,knobs:c.knobs,keys:Object.keys(c.profiles||{}).length}:null,perKey:Object.keys(calProfiles||{}).length,
+ runStart:runStart?rel(runStart):null,events:(list||[]).map(e=>({t:e.t,n:e.n,h:e.h,hit:!!e.hit,unsure:!!e.unsure,at:e.time!=null?rel(e.time):null})),
+ heard:micLog.filter(a=>a.at>=start).map(a=>({...a,at:rel(a.at)}))})
 }
 function saveLastTake(){
  if(!micSamples){toast('אין עדיין הקלטה. הפעל את המיקרופון ונגן.');return}
  let d=new Date(),stamp=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+'_'+d.getHours()+'-'+String(d.getMinutes()).padStart(2,'0')
- downloadBlob(wavBlob(joinChunks(micChunks),ctx.sampleRate),'nocturne-'+stamp+'.wav')
+ let pcm=joinChunks(micChunks),sr=ctx.sampleRate,note='';try{note=takeNote(pcm,sr)}catch(e){note=JSON.stringify({error:String(e)})}
+ downloadBlob(wavBlob(pcm,sr,note),'nocturne-'+stamp+'.wav')
  toast('ההקלטה נשמרה במכשיר')
 }
 
