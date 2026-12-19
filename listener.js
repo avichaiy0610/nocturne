@@ -355,17 +355,26 @@ class StrikeTracker{
  if(late.length)return late
  let k=f.length-5,hit=f[k]
  let main=hit.rise>=hit.total*.16*this.k.rise&&hit.rise>=.45*this.k.rise,high=!main&&hit.hr>=hit.ht*.16*this.k.rise&&hit.hr>=.45*this.k.rise
+ // Smaller attacks are kept too (a key struck just before a louder one is hidden from the main analysis): their
+ // rise feeds evidence() only, never the free detector.
+ if(hit.open&&(main||high)&&f[k+1]&&!(this.attacks||[]).some(a=>Math.abs(a.at-hit.at+2)<30)){
+ let pre=f[Math.max(0,k-5)].bins,post=f.slice(k+1,k+4),d=new Float32Array(NB),m=0
+ for(let i=10;i<NB;i++){let x=0;for(let q of post)x+=q.bins[i];x/=post.length;d[i]=Math.max(0,x-1.14*pre[i]);if(d[i]>m)m=d[i]}
+ this.attacks=[...(this.attacks||[]).filter(a=>hit.at-a.at<600),{at:hit.at-2,delta:d,mx:m}]
+ }
  // The other hand often lands 0.1–0.17 s after the first: such an attack may only add keys not just reported.
  let soon=hit.at-this.last<173
  if(!hit.open||hit.at-this.last<100||!main&&!high)return []
  if(f.slice(Math.max(0,k-4)).some(v=>main?v.rise>hit.rise:v.hr>hit.hr))return []
  let before=f[Math.max(0,k-5)].bins,after=f.slice(-3)
- let delta=new Float32Array(NB),mx=0
+ let delta=new Float32Array(NB),mx=0,avg=new Float32Array(NB)
  for(let i=10;i<NB;i++){
  let x=(after[0].bins[i]+after[1].bins[i]+after[2].bins[i])/3
- delta[i]=Math.max(0,x-1.14*before[i])
+ avg[i]=x;delta[i]=Math.max(0,x-1.14*before[i])
  mx=Math.max(mx,delta[i])
  }
+ // Every attack is kept for evidence(): the practice screen asks whether the keys it expects rose in it.
+ this.attack={at:hit.at-2,delta,mx,avg,before,early:f[Math.max(0,k-9)].bins,seq:(this.attack?.seq||0)+1}
  if(mx<.014)return []
  if(mx<.105*Math.sqrt(hit.energy)&&hit.energy<f[k-2].energy)return []
  // soft: how quiet a new key may be next to keys still ringing (a soft G5 over a held C4).
@@ -458,6 +467,38 @@ class StrikeTracker{
  if(soon)onsets=onsets.filter(o=>!this.pend?.notes?.includes(o.n)&&!(this.lastNotes||[]).some(m=>[0,12,19,24].includes(Math.abs(o.n-m))))
  if(onsets.length){this.last=hit.at;this.lastNotes=onsets.map(o=>o.n);this.pend={at:hit.at,time,before,att:after[2].bins,notes:onsets.map(o=>o.n)}}
  return onsets
+ }
+ // How much key n rose in the last attack: its first four partials, each 0..1 of the attack's strongest rise.
+ // The two hands rarely land together: 'early' measures from about 0.2 s before the attack (a hand that came first),
+ // 'late' measures the newest frame against the sound before the attack (a hand that came after it).
+ evidence(n,kind='now'){
+ let a=this.attack;if(!a||a.mx<.004)return null
+ // 'near': the best of the smaller attacks within 0.25 s of this one, each scaled to the main attack's strength.
+ if(kind==='near'){
+ let best=null
+ for(let b of this.attacks||[]){
+ if(Math.abs(b.at-a.at)>250||b.mx<.004)continue
+ let h=this.evidence.call({attack:{...b,mx:Math.max(b.mx,a.mx*.25)},hz:this.hz,tune:this.tune,frames:this.frames},n)
+ if(h&&(!best||h[0]>best[0]))best=h
+ }
+ return best
+ }
+ let d=a.delta
+ if(kind!=='now'){
+ let base=kind==='early'?a.early:a.before,cur=kind==='early'?a.avg:this.frames.at(-1).bins,k=kind==='early'?1.14:1.3
+ d=new Float32Array(NB);for(let i=10;i<NB;i++)d[i]=Math.max(0,cur[i]-k*base[i])
+ }
+ a={...a,delta:d}
+ let tone=freq=>{
+ let center=freq/this.hz,span=Math.max(1.8,.013*center),val=0
+ for(let i=Math.max(1,Math.floor(center-span));i<Math.min(NB-1,center+span+1);i++){
+ let amp=a.delta[i];if(amp<a.delta[i-1]||amp<=a.delta[i+1])continue
+ let frac=.5*(a.delta[i-1]-a.delta[i+1])/(a.delta[i-1]+a.delta[i+1]-2*amp),diff=Math.abs(i+frac-center)/span
+ if(diff<1.3)val=Math.max(val,amp/a.mx*Math.exp(-1.3*diff*diff))
+ }
+ return val
+ }
+ return [1,2,3,4].map(j=>tone(PITCH(n)*this.tune/440*j*(1+.00009*j*j)))
  }
  // A quiet key struck with a loud one (a soft left hand under the right) is hidden in the attack. About 0.2 s later
  // the loud key has faded and the quiet one has not: report it then, when its fundamental, second and third partials

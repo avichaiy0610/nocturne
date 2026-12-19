@@ -402,9 +402,31 @@ function listen(o){
  txt('played',str)
  }else if(o.ms-liveNoteTime>1400&&$('played').textContent)txt('played','')
  if(!['learn','test'].includes(phase)||fileMode)return
+ // Score-informed check, as practice apps do: after each attack, a key the run is waiting for counts when its own
+ // partials rose in that attack, even when the free detector read the chord differently (a soft hand, a high key).
+ // A key that did not sound is still missing, so wrong notes stay wrong.
+ // The hands rarely land together, so a key also counts when it rose up to 0.2 s before the attack (not a key the
+ // step before also played, which would still be ringing) or in the 0.25 s after it.
+ let A=ear?.strikes?.attack
+ if(phase==='learn'&&!piece.legacy&&A){
+ let at=A.at-cfg.offset,fresh=A.seq!==lastAttackSeq,lateNow=!fresh&&A.seq!==lateSeq&&o.at-A.at>170
+ if(fresh){lastAttackSeq=A.seq;prevStep=list.filter(e=>e.t<pos&&e.t===Math.max(-1,...list.filter(x=>x.t<pos).map(x=>x.t))).map(e=>e.n)}
+ if(lateNow)lateSeq=A.seq
+ if((fresh||lateNow)&&at>=runStart-200){
+ let step=pos
+ for(let e of targets().slice()){
+ if(pos!==step||phase!=='learn')break
+ if(e.hit||e.n<48||!handOk(e.n))continue
+ let ok=fresh?heardInAttack(e.n,'now')||!prevStep.includes(e.n)&&(heardInAttack(e.n,'early')||heardInAttack(e.n,'near')):heardInAttack(e.n,'late')||!prevStep.includes(e.n)&&heardInAttack(e.n,'near')
+ if(ok){verified={at,pos:step};press(e.n,'mic'+e.n,at,true,.6)}
+ }
+ }
+ }
  for(let a of o.onsets){
  const t=a.at-cfg.offset
  if(t<runStart-200)continue
+ // Onsets of an attack the check already used belong to that step, not to the next one.
+ if(phase==='learn'&&verified&&Math.abs(t-verified.at)<130&&pos!==verified.pos)continue
  if(!handOk(a.n))continue
  if(phase==='learn'&&hand==='both'&&piece.legacy){
  let step=follower.route(list,pos,{...a,at:t})
@@ -439,6 +461,16 @@ function listen(o){
  if(!working())break
  }
 }
+let lastAttackSeq=0,lateSeq=0,prevStep=[],verified=null
+function heardInAttack(n,kind){
+ let h=ear.strikes.evidence(n,kind);if(!h)return false
+ // A lower key struck loudly an octave down explains this key as its second partial, unless both are to be played.
+ let low=ear.strikes.evidence(n-12,kind)
+ if(low&&low[0]>Math.max(.3,h[0])&&!targets().some(e=>e.n===n-12))return false
+ if(n>=76)return h[0]>.35
+ if(kind==='near')return h[0]>.15&&(h[1]>.08||h[2]>.1)
+ return h[0]>.2&&(h[1]>.05||h[2]>.05)
+}
 function calibrate(){
  let notes=[...new Set(piece.events(first,last,hand==='both'?'both':hand,'learn').map(e=>e.n))].filter(n=>n>=MIC_RANGE[0]&&n<=MIC_RANGE[1]).sort((a,b)=>a-b)
  calib={notes,index:0,stage:'quiet',quiet:0,buf:{},start:0};calPage()
@@ -466,6 +498,8 @@ function train(o){
  }else if(c.stage==='listen'){
  let dt=o.ms-c.start
  if(o.onsets.some(a=>a.n===n))c.heard=true
+ // The key also counts when its own partials rose in the attack, as in practice.
+ if(!c.heard&&ear.strikes?.attack&&Math.abs(ear.strikes.attack.at-c.start)<400){let h=ear.strikes.evidence(n),k=ear.strikes.evidence(n,'near');if(h&&h[0]>.2||k&&k[0]>.2)c.heard=true}
  if(dt>160&&o.open)c.frames.push(o)
  if(dt>520){
  let rows=c.frames.filter(f=>f.confidence[n]>.2)
