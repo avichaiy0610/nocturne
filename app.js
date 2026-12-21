@@ -425,8 +425,14 @@ function listen(o){
  if(fresh){lastAttackSeq=A.seq;prevStep=list.filter(e=>e.t<pos&&e.t===Math.max(-1,...list.filter(x=>x.t<pos).map(x=>x.t))).map(e=>e.n)
  // Keys below E2 or above C7 are often not heard at all through a phone or tablet. After three clear attacks on
  // such a step with nothing matched, the run moves on and marks them unclear instead of waiting for ever.
- if(A.at-cfg.offset>=runStart){if(stuckAt!==pos){stuckAt=pos;stuckTries=0}
- if(++stuckTries>=3&&targets().length&&targets().every(e=>e.n<40||e.n>96)){for(let x of targets()){x.unsure=true;paint(x,false)}stuckTries=0;msg('את התו הזה המיקרופון לא שומע היטב · ממשיכים','',900);advance()}}}
+ if(A.at-cfg.offset>=runStart){if(stuckAt!==pos){stuckAt=pos;stuckTries=0;stuckTimes=[];stuckPrev=null}
+  // A try is an attack in which keys were played (the detector reported some), not room noise; it counts while the
+ // step is still incomplete.
+ stuckTries++;if(stuckPrev!=null&&micLog.some(x=>Math.abs(x.at-stuckPrev)<160))stuckTimes.push(stuckPrev);stuckPrev=A.at
+ if(stuckTries>=3&&targets().length&&targets().every(e=>e.n<40||e.n>96)){for(let x of targets()){x.unsure=true;paint(x,false)}stuckTries=0;msg('את התו הזה המיקרופון לא שומע היטב · ממשיכים','',900);advance()}
+ // Still playing on: four tries within 4.5 s and this step is not complete. Move on rather than wait for ever;
+ // the keys not heard are marked unclear (they do not count as successes).
+ else if(stuckTimes.length>=4&&targets().length&&A.at-stuckTimes[stuckTimes.length-4]<4500){for(let x of targets()){x.unsure=true;paint(x,false)}stuckTries=0;msg('ממשיכים איתך · חלק מהתווים לא נשמעו בבירור','',900);advance()}}}
  if(lateNow)lateSeq=A.seq
  if((fresh||lateNow)&&at>=runStart-200){
  let step=pos
@@ -436,7 +442,23 @@ function listen(o){
  let ok=fresh?heardInAttack(e.n,'now')||!prevStep.includes(e.n)&&(heardInAttack(e.n,'early')||heardInAttack(e.n,'near')):heardInAttack(e.n,'late')||!prevStep.includes(e.n)&&heardInAttack(e.n,'near')
  if(ok){verified={at,pos:step,low:[...(verified&&Math.abs(verified.at-at)<200?verified.low:[]),...(e.n<60?[e.n]:[])]};press(e.n,'mic'+e.n,at,true,.6)}
  }
+ // Moving on: when none of this step's keys rose but every key of the next step did (keys not in this step),
+ // the player is already there; this step's missing keys are marked unclear.
+ if(fresh&&pos===step&&phase==='learn'&&!list.some(e=>e.t===step&&e.hit&&e.time===at)){
+ let nextT=list.filter(e=>e.t>pos&&!e.hit&&!e.unsure&&!e.outside).map(e=>e.t).sort((x,y)=>x-y)[0]
+ let keys=list.filter(e=>e.t===nextT&&!e.outside&&e.n>=36&&handOk(e.n)),here=list.filter(e=>e.t===pos).map(e=>e.n)
+ if(nextT!=null&&keys.length&&keys.every(e=>!here.includes(e.n)&&!prevStep.includes(e.n)&&heardInAttack(e.n,'now'))){
+ for(let x of list)if(x.t<nextT&&!x.hit&&!x.unsure&&!x.outside){x.unsure=true;x.skipped=at;paint(x,false)}
+ pos=nextT;lastAdvanceAt=at;view();verified={at,pos:nextT,low:keys.filter(e=>e.n<60).map(e=>e.n)}
+ for(let e of keys)if(phase==='learn'&&pos===nextT)press(e.n,'mic'+e.n,at,true,.6)
  }
+ }
+ }
+ }
+ // Test mode: the same check for the keys due near this attack's time (the timing itself is judged by press()).
+ if(phase==='test'&&A&&A.seq!==testSeq&&!piece.legacy){
+ testSeq=A.seq;let at=A.at-cfg.offset,tick=(at-runStart)/unit+span()[0]
+ for(let e of list)if(!e.hit&&!e.outside&&e.n>=36&&handOk(e.n)&&Math.abs(e.t-tick)*unit<Math.max(gu*.5,180)&&heardInAttack(e.n,'now')){verified={at,pos,low:e.n<60?[e.n]:[]};press(e.n,'mic'+e.n,at,true,.6)}
  }
  for(let a of o.onsets){
  const t=a.at-cfg.offset
@@ -458,7 +480,7 @@ function listen(o){
  continue
  }
  }
- let wanted=phase==='learn'?targets().find(e=>e.n===a.n):match(list,a.n,(t-runStart)+piece.measureStart(first)*unit,unit,gu)
+ let wanted=phase==='learn'?targets().find(e=>e.n===a.n):match(list,a.n,(t-runStart)+span()[0]*unit,unit,gu)
  // Learn mode follows the player: when a note of the next step (or the one after, after 1.5 s) is played clearly, the player has moved
  // on, so the keys still waiting here (often one the microphone missed) are marked unclear and the run continues
  // instead of waiting on them for ever. They do not count as successes.
@@ -472,6 +494,8 @@ function listen(o){
  }
  // A key heard a moment after the run moved past it (a quiet left hand is reported up to 0.3 s late) still counts.
  if(phase==='learn'&&!wanted){let late=list.find(x=>x.unsure&&!x.hit&&x.n===a.n&&x.skipped!=null&&t-x.skipped<450);if(late){late.unsure=false;late.hit=true;late.time=t;late.err=0;late.rel=a.rel;paint(late,true);continue}}
+ // An octave, twelfth or two octaves above a key being played (or just played) is its partial, not a wrong key.
+ if(phase==='learn'&&!wanted&&[...targets(),...list.filter(e=>e.hit&&t-e.time<600)].some(e=>[12,19,24,28].includes(a.n-e.n)))continue
  if(!wanted){
  if(a.rel<.64||o.onsets.some(b=>b!==a&&b.amp>a.amp)||list.some(e=>e.hit&&Math.abs(e.time-t)<175))continue
  if(phase==='learn'&&list.some(e=>e.hit&&e.n===a.n&&t-e.time<460))continue
@@ -480,7 +504,7 @@ function listen(o){
  if(!working())break
  }
 }
-let lastAttackSeq=0,lateSeq=0,prevStep=[],verified=null,stuckAt=-1,stuckTries=0
+let stuckTimes=[],stuckPrev=null,testSeq=0,lastAttackSeq=0,lateSeq=0,prevStep=[],verified=null,stuckAt=-1,stuckTries=0
 function heardInAttack(n,kind){
  let h=ear.strikes.evidence(n,kind);if(!h)return false
  // A lower key struck loudly an octave down explains this key as its second partial, unless both are to be played.
@@ -566,7 +590,7 @@ function press(n,id,t,mic=false,rel=1){
  if(phase==='idle'||(isMic()&&n)||(source==='midi'&&!id.startsWith('m')&&mode!=='tap'))return
  }
  if(!['learn','test'].includes(phase)||mode==='tap'&&n!==0||mode!=='tap'&&!n)return
- let at=t-runStart+piece.measureStart(first)*unit
+ let at=t-runStart+span()[0]*unit
  if(phase==='test'&&(t<runStart-unit*.49||t>runEnd+100))return
  let e=phase==='learn'?targets().find(e=>e.n===n):match(list,n,at,unit,gu)
  if(e){
@@ -942,7 +966,7 @@ async function fileTest(file){
  list=output.events;extra=output.extra;finish();return
  }
  for(let a of found){
- let t=a.at-runStart+piece.measureStart(first)*unit
+ let t=a.at-runStart+span()[0]*unit
  if(a.at<runStart-150||a.at>runEnd)continue
  let e=match(list,a.n,t,unit,gu)
  if(e){e.hit=true;e.time=a.at;e.err=t-e.t*unit;e.rel=a.rel}
