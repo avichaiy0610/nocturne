@@ -47,7 +47,10 @@ let stripBar=-1,map=legacyMap,piece=legacyPiece(),board=null,boardKey='',gu=0,ot
 const keyCode=c=>/\d/.test(c)?'Digit'+c:'Key'+c
 const pieceDefs=()=>typeof LIBRARY==='undefined'?[]:LIBRARY.flatMap(c=>c.pieces.map(p=>({...p,collection:c.id})))
 const tempoLimits=()=>piece.legacy?[25,84]:[20,220]
-const span=()=>[piece.measureStart(first),piece.measureStart(last+1)]
+// startAt: a tick inside the range to start from (a tapped note, or where the demo was stopped); null = range start.
+let startAt=null
+const startTick=()=>startAt!=null&&startAt>piece.measureStart(first)&&startAt<piece.measureStart(last+1)?startAt:piece.measureStart(first)
+const span=()=>[startTick(),piece.measureStart(last+1)]
 const handName={both:'שתי ידיים',L:'יד שמאל',R:'יד ימין'},modeName={learn:'לימוד',test:'מבחן',tap:'ספירה'}
 const clock=()=>ctx.currentTime*1000,tick=()=>60000/(cfg.bpm*piece.beatTicks),range=()=>first===last?'תיבה '+(first+1):'תיבות '+(first+1)+'–'+(last+1)
 const working=()=>phase!=='idle',isMic=()=>source==='mic'&&mode!=='tap'
@@ -193,11 +196,13 @@ function reset(){
  otherHand=hand==='both'||piece.legacy?[]:piece.events(first,last,hand==='R'?'L':'R','learn')
  // The detector hears MIDI 28–96 only: notes outside are shown grey and are not graded by mic.
  if(!piece.legacy&&isMic())for(let e of list)if(e.n&&(e.n<MIC_RANGE[0]||e.n>MIC_RANGE[1]))e.unsure=e.outside=true
+ // Notes before the chosen start point are left out of this run.
+ const S0=startTick();for(let e of list)if(e.t<S0){e.unsure=e.outside=e.before=true}
  pos=(list.find(e=>!e.unsure)||{t:pos}).t
  let seg=100/(last-first+1);$('track').style.backgroundImage='linear-gradient(to right,#dedde440 99%,transparent 99%),repeating-linear-gradient(to right,#dfdfe5 0 calc('+seg+'% - 3px),transparent calc('+seg+'% - 3px) '+seg+'%)'
- txt('played','');bed();drawBoard();for(let e of list)if(e.outside)paint(e,'skip');ui();view()
+ txt('played','');bed();drawBoard();for(let e of list)if(e.outside&&!e.before)paint(e,'skip');ui();view()
 }
-function choose(h,a,b,m){hand=h;first=a;last=b;mode=m;loop=false;home=null;closeModal();reset()}
+function choose(h,a,b,m){hand=h;first=a;last=b;startAt=null;mode=m;loop=false;home=null;closeModal();reset()}
 // Where the player is now, in ticks (the next note in learn mode, the clock in test and demo).
 // State for the falling-notes view (fall.js), read on every animation frame.
 let fallv=null
@@ -217,7 +222,7 @@ function nowTick(){const [S,E]=span();if(phase==='test'||phase==='demo')return M
 // Start again from measure m: if something is playing it continues from there right away.
 function restartFrom(m,text){
  const was=phase==='demo'||phase==='loading'?'demo':working()?'play':null
- if(home===null)home=first
+ if(home===null)home=first;startAt=null
  first=Math.max(0,Math.min(piece.measures.length-1,m));if(last<first)last=first
  if(was)begin(was==='demo');else reset()
  toast(text||'ממשיכים מתיבה '+(first+1)+' · כפתור ההתחלה מחזיר לתחילת הטווח')
@@ -229,7 +234,14 @@ function back(){
  restartFrom(t-piece.measureStart(m)>piece.beatTicks*1.5?m:m-1)
 }
 // Tapping a measure: start from it; tapping the same start again practises only that measure.
-function jumpTo(m){
+function jumpTo(m,t){
+ // A tapped note inside a measure: start from that note (a tap on the measure's first note starts the measure).
+ if(t!=null&&t>piece.measureStart(m)){
+ const was=phase==='demo'||phase==='loading'?'demo':working()?'play':null
+ first=m;startAt=t;if(last<first)last=first;if(was)begin(was==='demo');else reset()
+ toast('מתחילים מהתו שבחרת · כפתור ההתחלה מחזיר לתחילת הטווח');return
+ }
+ startAt=null
  if(!working()&&first===m&&last>m){last=m;loop=false;home=null;reset();toast('רק תיבה '+(m+1)+' · לבחירת טווח אחר לחץ על סמל החזרה');return}
  if(working()){restartFrom(m);return}
  home=null;first=m;last=Math.max(last,piece.measures.length-1);loop=false;reset()
@@ -242,10 +254,10 @@ bind('labels',()=>{cfg.labels=!cfg.labels;save('cfg',cfg);sheetFrom=-1;ui();view
 bind('mapping',()=>{cfg.map=!cfg.map;save('cfg',cfg);bed();ui();view()})
 bind('volume',()=>{muted=!muted;audio();ui()})
 bind('focus',()=>{document.body.classList.toggle('focus');if(!document.body.classList.contains('focus'))sky();sheetFrom=-1;view()})
-bind('reset',()=>{if(home!==null){first=home;home=null}reset()});bind('back',back);bind('studio',()=>{reset();window.scrollTo(0,0)})
+bind('reset',()=>{if(home!==null){first=home;home=null}startAt=null;reset()});bind('back',back);bind('studio',()=>{reset();window.scrollTo(0,0)})
 all('[data-hand]').forEach(b=>b.onclick=()=>{hand=b.dataset.hand;if(mode==='tap')mode='learn';reset()})
 all('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;reset()})
-$('score').onclick=e=>{let m=e.target.dataset.bar;if(m!=null){first=last=+m;loop=false;reset();toast('נבחרה תיבה '+(+m+1)+' · לשינוי הטווח לחץ על סמל החזרה')}}
+$('score').onclick=e=>{let m=e.target.dataset.bar;if(m!=null){first=last=+m;startAt=null;loop=false;reset();toast('נבחרה תיבה '+(+m+1)+' · לשינוי הטווח לחץ על סמל החזרה')}}
 let resizeTimer
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{sheetFrom=-1;if(board){boardKey='';drawBoard();for(let e of list)if(e.hit||e.unsure)paint(e,e.hit)}view()},150)})
 function openInput(reason=''){
@@ -405,20 +417,24 @@ function listen(o){
  // Score-informed check, as practice apps do: after each attack, a key the run is waiting for counts when its own
  // partials rose in that attack, even when the free detector read the chord differently (a soft hand, a high key).
  // A key that did not sound is still missing, so wrong notes stay wrong.
- // The hands rarely land together, so a key also counts when it rose up to 0.2 s before the attack (not a key the
+ // Keys from C2 up are checked. The hands rarely land together, so a key also counts when it rose up to 0.2 s before the attack (not a key the
  // step before also played, which would still be ringing) or in the 0.25 s after it.
  let A=ear?.strikes?.attack
  if(phase==='learn'&&!piece.legacy&&A){
  let at=A.at-cfg.offset,fresh=A.seq!==lastAttackSeq,lateNow=!fresh&&A.seq!==lateSeq&&o.at-A.at>170
- if(fresh){lastAttackSeq=A.seq;prevStep=list.filter(e=>e.t<pos&&e.t===Math.max(-1,...list.filter(x=>x.t<pos).map(x=>x.t))).map(e=>e.n)}
+ if(fresh){lastAttackSeq=A.seq;prevStep=list.filter(e=>e.t<pos&&e.t===Math.max(-1,...list.filter(x=>x.t<pos).map(x=>x.t))).map(e=>e.n)
+ // Keys below E2 or above C7 are often not heard at all through a phone or tablet. After three clear attacks on
+ // such a step with nothing matched, the run moves on and marks them unclear instead of waiting for ever.
+ if(A.at-cfg.offset>=runStart){if(stuckAt!==pos){stuckAt=pos;stuckTries=0}
+ if(++stuckTries>=3&&targets().length&&targets().every(e=>e.n<40||e.n>96)){for(let x of targets()){x.unsure=true;paint(x,false)}stuckTries=0;msg('את התו הזה המיקרופון לא שומע היטב · ממשיכים','',900);advance()}}}
  if(lateNow)lateSeq=A.seq
  if((fresh||lateNow)&&at>=runStart-200){
  let step=pos
  for(let e of targets().slice()){
  if(pos!==step||phase!=='learn')break
- if(e.hit||e.n<48||!handOk(e.n))continue
+ if(e.hit||e.n<36||!handOk(e.n))continue
  let ok=fresh?heardInAttack(e.n,'now')||!prevStep.includes(e.n)&&(heardInAttack(e.n,'early')||heardInAttack(e.n,'near')):heardInAttack(e.n,'late')||!prevStep.includes(e.n)&&heardInAttack(e.n,'near')
- if(ok){verified={at,pos:step};press(e.n,'mic'+e.n,at,true,.6)}
+ if(ok){verified={at,pos:step,low:[...(verified&&Math.abs(verified.at-at)<200?verified.low:[]),...(e.n<60?[e.n]:[])]};press(e.n,'mic'+e.n,at,true,.6)}
  }
  }
  }
@@ -427,6 +443,9 @@ function listen(o){
  if(t<runStart-200)continue
  // Onsets of an attack the check already used belong to that step, not to the next one.
  if(phase==='learn'&&verified&&Math.abs(t-verified.at)<130&&pos!==verified.pos)continue
+ // A low key the check heard sends its upper partials into the treble, where they read as keys (an iPad hears
+ // little of a low fundamental): those are not wrong notes.
+ if(phase==='learn'&&verified&&Math.abs(t-verified.at)<200&&verified.low.some(m=>[12,19,24,28,31,34,36].includes(a.n-m))&&!targets().some(e=>e.n===a.n))continue
  if(!handOk(a.n))continue
  if(phase==='learn'&&hand==='both'&&piece.legacy){
  let step=follower.route(list,pos,{...a,at:t})
@@ -461,13 +480,16 @@ function listen(o){
  if(!working())break
  }
 }
-let lastAttackSeq=0,lateSeq=0,prevStep=[],verified=null
+let lastAttackSeq=0,lateSeq=0,prevStep=[],verified=null,stuckAt=-1,stuckTries=0
 function heardInAttack(n,kind){
  let h=ear.strikes.evidence(n,kind);if(!h)return false
  // A lower key struck loudly an octave down explains this key as its second partial, unless both are to be played.
  let low=ear.strikes.evidence(n-12,kind)
  if(low&&low[0]>Math.max(.3,h[0])&&!targets().some(e=>e.n===n-12))return false
  if(n>=76)return h[0]>.35
+ // Below E3 an iPad hears little of the fundamental: the second and third partials rising together still name the
+ // key (an octave-higher key would bring its own octave, not this key's twelfth).
+ if(n<52&&h[1]>.2&&h[2]>.1)return true
  if(kind==='near')return h[0]>.15&&(h[1]>.08||h[2]>.1)
  return h[0]>.2&&(h[1]>.05||h[2]>.05)
 }
@@ -654,8 +676,13 @@ function startTimed(demo){
  frame=requestAnimationFrame(update)
  }update()
 }
-bind('start',()=>working()?reset():begin(false))
-bind('demo',()=>phase==='demo'?reset():begin(true))
+bind('start',()=>phase==='demo'?pauseDemo():working()?reset():begin(false))
+// Stopping the demo keeps the place: the next demo or practice continues from the note it stopped at.
+function pauseDemo(){
+ const t=nowTick(),at=Math.max(...list.filter(e=>e.t<=t).map(e=>e.t),piece.measureStart(first))
+ first=piece.measureOf(at);startAt=at;reset();toast('עצרתי כאן · הדגמה או תרגול ימשיכו מהמקום הזה')
+}
+bind('demo',()=>phase==='demo'?pauseDemo():begin(true))
 function finish(){
  liveCommit()
  let mic=isMic(),timed=mode!=='learn'
@@ -732,7 +759,7 @@ bind('loop',()=>{
  stopForMenu()
  let opt=a=>piece.measures.map((_,i)=>i).map(i=>'<option value="'+i+'" '+(i===a?'selected':'')+'>'+(i+1)+'</option>').join('')
  modal('בחירת תיבות',`<label class="field">מתיבה<select id="from">${opt(first)}</select></label><label class="field">עד תיבה<select id="to">${opt(last)}</select></label><label class="field">ארבע חזרות ברצף<input type="checkbox" id="repeat" ${loop?'checked':''}></label><p class="small">במבחן כל חזרה נפתחת בספירה חדשה. אפשר לבחור תיבה אחת גם בלחיצה על התווים.</p><button id="apply" class="primary wide">עדכון התרגול</button><button id="all" class="wide">כל התיבות</button>`)
- bind('apply',()=>{let a=+$('from').value,b=+$('to').value;home=null;first=Math.min(a,b);last=Math.max(a,b);loop=$('repeat').checked;closeModal();reset()})
+ bind('apply',()=>{let a=+$('from').value,b=+$('to').value;home=null;startAt=null;first=Math.min(a,b);last=Math.max(a,b);loop=$('repeat').checked;closeModal();reset()})
  bind('all',()=>choose(hand,0,piece.measures.length-1,mode))
 })
 bind('pitchBadge',()=>$('settings').click())
@@ -819,7 +846,7 @@ function loadPiece(id){
  cfg.piece=piece.id
  cfg.tempos[piece.id]??=piece.bpm
  cfg.bpm=cfg.tempos[piece.id];save('cfg',cfg)
- first=0;last=piece.measures.length-1;mode='learn';loop=false;home=null
+ first=0;last=piece.measures.length-1;mode='learn';loop=false;home=null;startAt=null
  hand=piece.hands.length===1?piece.hands[0]:'both'
  boardKey='';sheetFrom=-1;closeModal();setHero();reset()
 }

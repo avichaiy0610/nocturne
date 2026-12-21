@@ -412,7 +412,7 @@ class StrikeTracker{
  // spectrum ends, so those keys rely on a clear fundamental alone.
  for(let n=51;n<=TOP_KEY;n++){
  let h=pitches[n],score=h[0]+.74*h[1]+.59*h[2]+.43*h[3]+.39*h[4]
- if(n===57)score+=h[1]*.45
+ if(n===57&&h[0]>.15)score+=h[1]*.45  // A3 (Moonlight); not when its own fundamental is absent (an A4 read as A3)
  if(h[0]<.09&&!(h[1]>.28&&(h[2]>.045||h[3]>.055)))continue
  right.push({n,score,h})
  }
@@ -428,7 +428,7 @@ class StrikeTracker{
  let top=right[0],alias=null
  // A key an octave below the true one wins when its second partial is the new key's fundamental (G5 struck while
  // C4 rings was heard as G4). A real lower key shows its own fundamental or third partial in the attack.
- if(top&&top.n>=60){let up=right.find(c=>c.n===top.n+12);if(up&&top.h[0]<.45*top.h[1]&&top.h[2]<.08&&up.h[0]>.75*top.h[1]){alias=top;top=up}}
+ if(top&&top.n>=52){let up=right.find(c=>c.n===top.n+12);if(up&&top.h[0]<.45*top.h[1]&&top.h[2]<.08&&up.h[0]>.75*top.h[1]){alias=top;top=up}}
  // Above G5 the reverse also happens: the second, third or fourth partial of a key played lower rises faster than its
  // fundamental (a D5 heard as A6). A high key wins only when no key that it could be a partial of rose with it.
  // A second key above G5 has no partials inside the spectrum to support it: it needs a strong fundamental.
@@ -436,11 +436,11 @@ class StrikeTracker{
  // while C4 rings has its own fundamental hidden under the C4's second partial, and was heard as C6).
  if(top&&top.n>79){let low=right.find(c=>[12,19,24,28,31].includes(top.n-c.n)&&c.h[0]>.25*top.h[0]||c.n===top.n-12&&c.h[2]>=.1);if(low){alias=top;top=low}}
  // The top keys (E5 and up) through a phone often show only a fundamental: enough when no other key rose near it.
- let alone=top&&top.n>=76&&top.h[0]>.55&&right.every(c=>c===top||c===alias||c.h[0]<.5*top.h[0])
+ let alone=top&&top.n>=76&&top.h[0]>(top.n>=84?.35:.55)&&right.every(c=>c===top||c===alias||c.h[0]<.5*top.h[0])
  let time=hit.at-2,onsets=[]
  function add(n,rel){onsets.push({n,at:time,rel:Math.min(.99,rel),amp:mx*rel})}
  // The top keys (E5 and up) have a weak second partial through a phone: a clear fundamental is enough there.
- if(top&&top.score>.57*this.k.top&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02||alone)){
+ if(top&&(top.score>.57*this.k.top||alone&&top.n>=84)&&(top.h.slice(1,5).some(x=>x>.04)||top.n>=76&&top.h[0]>.8&&top.h[1]>.02||alone)){
  add(top.n,Math.min(.96,.47+top.score*.34))
  // Two treble keys struck together (for example both hands above C4): report a second pitch when its own
  // fundamental rises with the attack and it is not a partial of the first (octave, twelfth, double octave...).

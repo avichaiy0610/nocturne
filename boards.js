@@ -36,7 +36,7 @@ function abcBoard(host,piece,opts){
  const layout=strip?{staffwidth:bars*per*sc/scale,scale:sc}:{staffwidth:width/(narrow?1:1.12)-30,scale:narrow?1:1.12,wrap:{minSpacing:1.5,maxSpacing:2.4,preferredMeasuresPerLine:narrow?2:4}}
  visual=ABCJS.renderAbc(svgHost,piece.abc.slice(0,cut)+fmt+piece.abc.slice(cut),{add_classes:true,...layout,paddingtop:6,paddingbottom:6,paddingleft:6,paddingright:6,
  format:{gchordfont:'Arial 11',annotationfont:'Arial 11'},
- clickListener:el=>{const e=piece.notes.find(x=>x.src===el.startChar-shift);if(e&&opts.onBar)opts.onBar(piece.measureOf(e.t))}})[0]
+ clickListener:el=>{const e=piece.notes.find(x=>x.src===el.startChar-shift);if(e&&opts.onBar)opts.onBar(piece.measureOf(e.t),e.t)}})[0]
  }
  draw(scale)
  // Shrink the strip a little when it is taller than the space for the score (e.g. iPad in landscape); never below 70%.
