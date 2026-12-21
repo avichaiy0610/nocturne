@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Nocturne">
 <title>Nocturne • סטודיו לפסנתר</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <body>
 <header><div class="wrap top">
 <div class="logo" dir="ltr"><svg viewBox="0 0 39 34" width="37" fill="currentColor"><path d="M1 27V12l6-4v19q-3 6-6 0M11 24V6l6-4v19q-3 6-6 3M21 27V9l6-4v19q-3 6-6 3M31 23V5l6-4v19q-3 6-6 3"/></svg>Nocturne</div>
@@ -43,7 +43,7 @@
 <div class="row tools"><button data-ico="loop" id="loop">תיבות 1–4</button><button data-ico="names" id="labels" title="שמות התווים"></button><button data-ico="roll" id="roll" title="תצוגת פסים (piano roll)"></button><button data-ico="fall" id="fall" title="תווים נופלים על המקלדת"></button><button data-ico="expand" id="focus" title="תצוגה מרוכזת"></button></div>
 </div>
 <div id="score" dir="ltr"></div>
-<div id="timeline" dir="ltr"><div id="track"><div id="fill"></div></div></div>
+<div id="timeline" dir="ltr"><div id="track"><div id="fill"></div></div><div id="seekRow"><input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="מאיפה להתחיל"><output id="seekLabel" dir="rtl"></output></div></div>
 </div>
 <div class="status">
 <div class="location"><b id="where"></b><span id="beats" dir="ltr"></span></div>
@@ -64,6 +64,6 @@
 </main>
 <dialog id="modal" aria-labelledby="dialogTitle"><div class="modalhead"><h2 id="dialogTitle"></h2><button data-ico="x" class="square" id="close" title="סגירה"></button></div><div id="content"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="vendor/abcjs-basic-min.js"></script><script src="glyphs.js"></script><script src="landscape.js"></script><script src="music.js?v=6"></script><script src="pieces.js?v=6"></script><script src="library/beethoven.js?v=1"></script><script src="library/mathews1.js?v=15"></script><script src="library/personal.js?v=6"></script><script src="library/classics.js?v=1"></script><script src="boards.js?v=5"></script><script src="fall.js?v=2"></script><script src="bank.js"></script><script src="listener.js?v=18"></script><script src="autocal.js?v=3"></script><script src="app.js?v=40"></script>
+<script src="vendor/abcjs-basic-min.js"></script><script src="glyphs.js"></script><script src="landscape.js"></script><script src="music.js?v=6"></script><script src="pieces.js?v=7"></script><script src="library/beethoven.js?v=1"></script><script src="library/mathews1.js?v=15"></script><script src="library/personal.js?v=7"></script><script src="library/classics.js?v=1"></script><script src="boards.js?v=5"></script><script src="fall.js?v=2"></script><script src="bank.js"></script><script src="listener.js?v=18"></script><script src="autocal.js?v=3"></script><script src="app.js?v=41"></script>
 <script>if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'))navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body></html>

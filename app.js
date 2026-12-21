@@ -142,6 +142,7 @@ function view(){
  txt('where','תיבה '+(m+1)+' מתוך '+piece.measures.length)
  html('beats',Array.from({length:B.beats},(_,i)=>'<i class="'+(i===beat?'lit':'')+'"></i>').join(''))
  $('fill').style.width=(100*(pos-S)/(E-S))+'%'
+ seekShow(pos)
  let now=targets()
  if(phase==='demo')now=list.filter(e=>pos>=e.t&&pos<e.t+e.d)
  if(mode==='tap'){txt('notes',piece.legacy?(beat+1)+' · '+(sub+1)+'/3':(beat+1)+' / '+B.beats);txt('nextTitle','ספירה')}
@@ -191,7 +192,7 @@ function reset(){
  liveCommit()
  lastLeftAt=liveNoteTime=-10000;lastLeft=[];liveNotes=[]
  follower=new DuetFollower();session++;pendingAdvance++;fileMode=false;cancelAnimationFrame(frame);phase='idle';quiet();pos=piece.measureStart(first);sheetFrom=-1;lastHint=0
- list=piece.events(first,last,hand,mode);extra=[];heard=[];unclear=[];finished=null
+ list=piece.events(first,last,hand,mode);extra=[];heard=[];unclear=[];finished=null;seekFill()
  accomp=piece.accomp?piece.accomp(first,last):[]
  otherHand=hand==='both'||piece.legacy?[]:piece.events(first,last,hand==='R'?'L':'R','learn')
  // The detector hears MIDI 28–96 only: notes outside are shown grey and are not graded by mic.
@@ -247,6 +248,28 @@ function jumpTo(m,t){
  home=null;first=m;last=Math.max(last,piece.measures.length-1);loop=false;reset()
  toast('מתחילים מתיבה '+(m+1)+' · הקשה נוספת עליה תתרגל רק אותה')
 }
+// The slider under the score: one step per note of the piece (in the hand being practised).
+// Dragging shows the bar and note; letting go starts from there, or continues from there if playing.
+let seekTimes=[],seeking=false
+function seekFill(){
+ const h=mode==='tap'||hand==='both'?'both':hand
+ seekTimes=[...new Set(piece.events(0,piece.measures.length-1,h,'learn').map(e=>e.t))].sort((a,b)=>a-b)
+ $('seek').max=Math.max(0,seekTimes.length-1)
+}
+function seekText(t){const m=piece.measureOf(t),bar=seekTimes.filter(x=>piece.measureOf(x)===m);return 'תיבה '+(m+1)+' · תו '+(bar.indexOf(t)+1)+' מתוך '+bar.length}
+function seekShow(t){
+ if(seeking||!seekTimes.length)return
+ let i=seekTimes.findIndex(x=>x>=t);if(i<0)i=seekTimes.length-1
+ $('seek').value=i;$('seekLabel').textContent=seekText(seekTimes[i])
+}
+function seekTo(t){
+ const m=piece.measureOf(t),was=phase==='demo'||phase==='loading'?'demo':working()?'play':null
+ if(home===null)home=first
+ first=m;startAt=t>piece.measureStart(m)?t:null;if(last<m)last=piece.measures.length-1
+ if(was)begin(was==='demo');else reset()
+}
+$('seek').oninput=()=>{seeking=true;$('seekLabel').textContent=seekText(seekTimes[+$('seek').value])}
+$('seek').onchange=()=>{seeking=false;seekTo(seekTimes[+$('seek').value])}
 function tempo(x){let [lo,hi]=tempoLimits();cfg.bpm=Math.max(lo,Math.min(hi,+x||piece.bpm||48));cfg.tempos[piece.id]=cfg.bpm;save('cfg',cfg);reset()}
 bind('minus',()=>tempo(cfg.bpm-2));bind('plus',()=>tempo(cfg.bpm+2))
 bind('metro',()=>{cfg.metro=!cfg.metro;save('cfg',cfg);ui();toast(cfg.metro?(isMic()&&!cfg.headphones?'המטרונום חזותי בזמן הקלטה. אפשר להפעיל שמע בהגדרות עם אוזניות':'המטרונום פועל בהדגמה ובמבחן'):'המטרונום מושתק')})

@@ -54,6 +54,13 @@ function buildPiece(def){
  const h=voices[i]||'A'
  for(const e of track)if(e.cmd==='note')notes.push({n:e.pitch,t:Math.round(e.start*WHOLE),d:Math.max(1,Math.round(e.duration*WHOLE)),h,src:e.startChar})
  })
+ // An octave sign (8va) is written as [r:8va(] ... [r:8va)] around the notes (an ABC remark,
+ // which abcjs ignores): they are shown as printed and played an octave higher.
+ const ottava=[]
+ def.abc.replace(/\[r:8va([()])\]/g,(m,s,i)=>{if(s==='(')ottava.push([i,Infinity]);else if(ottava.length)ottava.at(-1)[1]=i;return m})
+ // Grace notes have no source position: they go with the note they lead into.
+ const at=e=>e.src??notes.filter(o=>o.h===e.h&&o.src!=null&&o.t>=e.t).sort((x,y)=>x.t-y.t)[0]?.src
+ if(ottava.length)notes.filter(e=>ottava.some(([a,b])=>at(e)>a&&at(e)<b)).forEach(e=>e.n+=12)
  // Give each key of a chord its own finger: the numbers go from the highest key down.
  const bySrc={}
  for(const e of notes)if(fingers[e.src]){const k=e.h+e.src+'@'+e.t;(bySrc[k]=bySrc[k]||[]).push(e)}  // one group per chord per pass (a repeat plays it again)

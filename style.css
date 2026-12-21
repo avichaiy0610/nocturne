@@ -45,3 +45,4 @@ dialog{color:#f4f4fa;width:min(510px,94vw);background:#1e1f2b;border:1px solid #
 @media(orientation:landscape) and (max-height:1100px){#fallview{height:clamp(140px,28vh,320px)}}
 @media(max-width:600px){#fallview{height:clamp(150px,30vh,300px)}}
 .falling .hero{display:none}.falling #score.abc{max-height:clamp(170px,27vh,330px)}.falling #score.strip.legacy svg{height:clamp(140px,22vh,220px)}.falling #fallview{height:clamp(140px,26vh,360px)}.falling #keybed{height:clamp(110px,15vh,190px)}
+#seekRow{display:flex;align-items:center;gap:12px;margin-top:9px}#seek{flex:1;min-width:0;height:30px;margin:0;accent-color:#8970e6;touch-action:pan-y}#seekLabel{font-size:13px;color:#565662;white-space:nowrap;min-width:9.5em;text-align:left}
